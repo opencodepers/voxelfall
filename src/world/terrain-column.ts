@@ -1,0 +1,119 @@
+/**
+ * Chunk column generation: block palette, ore, caves, water and the passes that
+ * run after the terrain is written.
+ */
+
+import { CHUNK_SIZE, type ChunkData } from '../contracts';
+import { BlockIds, SEA_LEVEL } from './blocks';
+import { createChunkData, getLocalBlock, recomputeHeightmap, setLocalBlock } from './chunk';
+import { isCave, isRavine } from './terrain-caves';
+import { sampleTerrain } from './terrain-height';
+import { hash2, hash3 } from './terrain-noise';
+import { addTrees } from './terrain-vegetation';
+import { siteCoversPoint, writeStructures, type StructureTerrainQuery } from './structures';
+import type { Biome } from './terrain-types';
+
+function topBlock(biome: Biome, height: number, seed: number, x: number, z: number): number {
+  switch (biome) {
+    case 'ocean':
+      return height > SEA_LEVEL - 7 ? BlockIds.dune : hash2(x, z, seed + 211) > 0.5 ? BlockIds.gravel : BlockIds.stone;
+    case 'shore':
+      return BlockIds.dune;
+    case 'desert':
+      return BlockIds.dune;
+    case 'snow':
+      return BlockIds.snowgrass;
+    case 'mountain':
+      return height > 48 ? BlockIds.snow : hash2(x, z, seed + 212) > 0.85 ? BlockIds.gravel : BlockIds.stone;
+    case 'peak':
+      return BlockIds.snow;
+    default:
+      return BlockIds.meadow;
+  }
+}
+
+function subBlock(biome: Biome): number {
+  switch (biome) {
+    case 'desert':
+    case 'shore':
+      return BlockIds.sandstone;
+    case 'snow':
+      return BlockIds.loam;
+    case 'mountain':
+    case 'peak':
+      return BlockIds.stone;
+    default:
+      return BlockIds.loam;
+  }
+}
+
+export function generateChunk(seed: number, cx: number, cy: number, cz: number): ChunkData {
+  const chunk = createChunkData(cx, cy, cz);
+
+  for (let localZ = 0; localZ < CHUNK_SIZE; localZ += 1) {
+    for (let localX = 0; localX < CHUNK_SIZE; localX += 1) {
+      const worldX = cx * CHUNK_SIZE + localX;
+      const worldZ = cz * CHUNK_SIZE + localZ;
+      const sample = sampleTerrain(seed, worldX, worldZ);
+      const height = sample.height;
+      const top = topBlock(sample.biome, height, seed, worldX, worldZ);
+      const sub = subBlock(sample.biome);
+      const ravine = isRavine(seed, worldX, worldZ) && height > SEA_LEVEL + 2;
+
+      for (let y = 0; y <= height; y += 1) {
+        let block: number;
+        if (y === 0) block = BlockIds.deeprock;
+        else if (y <= 3) block = BlockIds.basalt;
+        else if (y === height) block = top;
+        else if (y >= height - 3) block = sample.biome === 'ocean' ? BlockIds.stone : sub;
+        else block = BlockIds.stone;
+
+        if (block === BlockIds.stone && y < height - 3) {
+          const ore = hash3(worldX, y, worldZ, seed + 401);
+          if (y < 34 && ore > 0.988) block = BlockIds.coal;
+          else if (y < 26 && ore > 0.995) block = BlockIds.ferrite;
+          else if (y < 18 && ore > 0.9985) block = BlockIds.emberore;
+        }
+
+        if (y > 3 && y < height - 2) {
+          const carve = (ravine && y > height - 22) || isCave(seed, worldX, y, worldZ);
+          if (carve) block = BlockIds.air;
+        }
+        if (block === BlockIds.air && y <= 5) block = BlockIds.lava;
+
+        setLocalBlock(chunk, localX, y, localZ, block);
+      }
+
+      for (let y = height + 1; y <= SEA_LEVEL; y += 1) {
+        setLocalBlock(chunk, localX, y, localZ, BlockIds.brine);
+      }
+    }
+  }
+
+  // Structures first, then trees, then flowers. Nothing is cut away after it
+  // is placed, so a structure can never leave half a tree behind. Trees stay
+  // clear of every site footprint instead.
+  const structureQuery: StructureTerrainQuery = { sample: (x, z) => sampleTerrain(seed, x, z) };
+  writeStructures(chunk, seed, structureQuery);
+  addTrees(chunk, seed, (x, z) => siteCoversPoint(seed, structureQuery, x, z, 5));
+
+  // Flowers and grass clumps on open meadow and cherry ground. Each one sits
+  // on solid turf with clear air above, so none can hang in the air.
+  for (let localZ = 0; localZ < CHUNK_SIZE; localZ += 1) {
+    for (let localX = 0; localX < CHUNK_SIZE; localX += 1) {
+      const worldX = cx * CHUNK_SIZE + localX;
+      const worldZ = cz * CHUNK_SIZE + localZ;
+      const sample = sampleTerrain(seed, worldX, worldZ);
+      if (sample.biome !== 'meadow' && sample.biome !== 'cherry' && sample.biome !== 'forest') continue;
+      const top = getLocalBlock(chunk, localX, sample.height, localZ);
+      if (top !== BlockIds.meadow) continue;
+      if (getLocalBlock(chunk, localX, sample.height + 1, localZ) !== BlockIds.air) continue;
+      if (getLocalBlock(chunk, localX, sample.height + 2, localZ) !== BlockIds.air) continue;
+      if (hash2(worldX, worldZ, seed + 411) > 0.08) continue;
+      setLocalBlock(chunk, localX, sample.height + 1, localZ, BlockIds.wildflowers);
+    }
+  }
+
+  recomputeHeightmap(chunk);
+  return chunk;
+}
