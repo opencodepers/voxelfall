@@ -1,4 +1,5 @@
 import type { AntialiasMode, QualityPreset, ShaderPackId } from '../contracts';
+import type { TexturePackId } from '../game/texture-pack';
 import { icon } from './icons';
 
 export interface ChoiceOption<T extends string> {
@@ -10,6 +11,7 @@ export interface ChoiceOption<T extends string> {
 export interface SettingsPanelOptions {
   quality: QualityPreset;
   shaderPack: ShaderPackId;
+  texturePack: TexturePackId;
   antialias: AntialiasMode;
   ssao: boolean;
   sensitivity: number;
@@ -20,8 +22,10 @@ export interface SettingsPanelOptions {
   sfxVolume: number;
   qualityOptions: readonly ChoiceOption<QualityPreset>[];
   packOptions: readonly ChoiceOption<ShaderPackId>[];
+  textureOptions: readonly ChoiceOption<TexturePackId>[];
   onQuality(preset: QualityPreset): void;
   onShaderPack(pack: ShaderPackId): void;
+  onTexturePack(pack: TexturePackId): void;
   onAntialias(mode: AntialiasMode): void;
   onSSAO(enabled: boolean): void;
   onSensitivity(value: number): void;
@@ -67,6 +71,20 @@ export class SettingsPanel {
                 .map(
                   (choice) =>
                     `<button class="vf-segmented__option" type="button" data-quality="${choice.id}" title="${choice.hint ?? ''}">${choice.label}</button>`,
+                )
+                .join('')}
+            </div>
+          </div>
+          <div class="vf-setting">
+            <span>
+              <span class="vf-setting__label">Texture pack</span>
+              <span class="vf-setting__hint">Block art. Pixel Perfection is the default.</span>
+            </span>
+            <div class="vf-segmented" role="group" aria-label="Texture pack">
+              ${options.textureOptions
+                .map(
+                  (choice) =>
+                    `<button class="vf-segmented__option" type="button" data-texture="${choice.id}" title="${choice.hint ?? ''}">${choice.label}</button>`,
                 )
                 .join('')}
             </div>
@@ -141,6 +159,7 @@ export class SettingsPanel {
 
     const qualityButtons = [...element.querySelectorAll<HTMLButtonElement>('[data-quality]')];
     const packButtons = [...element.querySelectorAll<HTMLButtonElement>('[data-pack]')];
+    const textureButtons = [...element.querySelectorAll<HTMLButtonElement>('[data-texture]')];
     const antialiasButtons = [...element.querySelectorAll<HTMLButtonElement>('[data-antialias]')];
     const ssaoButtons = [...element.querySelectorAll<HTMLButtonElement>('[data-ssao]')];
     this.ssaoButtons = ssaoButtons;
@@ -160,6 +179,15 @@ export class SettingsPanel {
         if (!options.packOptions.some((choice) => choice.id === value)) return;
         markActive(packButtons, 'pack', value);
         options.onShaderPack(value as ShaderPackId);
+      });
+    });
+
+    textureButtons.forEach((button) => {
+      button.addEventListener('click', () => {
+        const value = button.dataset['texture'] ?? '';
+        if (!options.textureOptions.some((choice) => choice.id === value)) return;
+        markActive(textureButtons, 'texture', value);
+        options.onTexturePack(value as TexturePackId);
       });
     });
 
@@ -216,6 +244,7 @@ export class SettingsPanel {
     this.element = element;
     markActive(qualityButtons, 'quality', options.quality);
     markActive(packButtons, 'pack', options.shaderPack);
+    markActive(textureButtons, 'texture', options.texturePack);
     markActive(antialiasButtons, 'antialias', options.antialias);
     markActive(ssaoButtons, 'ssao', options.ssao ? 'on' : 'off');
   }
