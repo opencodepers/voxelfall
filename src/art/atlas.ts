@@ -568,7 +568,7 @@ export interface AtlasMipLevel {
  * Mip chain built cell by cell. Every level only averages pixels inside one
  * cell, so a neighbouring tile can never bleed into an edge, at any level.
  */
-function buildAtlasMips(
+export function buildAtlasMips(
   image: Uint8Array,
   width: number,
   height: number,
