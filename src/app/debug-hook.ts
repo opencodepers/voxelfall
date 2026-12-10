@@ -23,7 +23,7 @@ import type { ChunkManager } from '../world/chunk-manager';
 import type { Biome, SpawnPoint } from '../world/worldgen';
 import type { VoxelApp } from './voxel-app';
 
-/** One frame of renderer counters, read from Three's own info block. */
+/** Counters for one frame, counted at the GL entry points. */
 export interface FrameStats {
   /** Chunk meshes with a live handle. */
   chunks: number;
@@ -84,7 +84,9 @@ interface AppView {
 
 /** Three's renderer, reached through the voxel renderer's private field. */
 interface ThreeView {
-  renderer?: { info: { render: { calls: number; triangles: number } } } | null;
+  renderer?: {
+    info: { autoReset: boolean; render: { calls: number; triangles: number }; reset(): void };
+  } | null;
 }
 
 export function installDebugHook(app: VoxelApp): void {
@@ -95,13 +97,42 @@ export function installDebugHook(app: VoxelApp): void {
   let frameMs = 16.7;
   let drawCalls = 0;
   let triangles = 0;
-  const samples = new Float64Array(120);
-  let sampleCount = 0;
-  let sampleIndex = 0;
+  let lastCalls = 0;
+  let lastTriangles = 0;
+
+  // Count the real GL calls instead of trusting a library counter: every draw
+  // the frame issues passes through these four entry points, shadows and post
+  // passes included.
+  let counting = false;
+  const patch = (
+    proto: { [key: string]: unknown } | undefined,
+    name: string,
+    trianglesFrom: (first: number, count: number) => number,
+  ): void => {
+    if (!proto || typeof proto[name] !== 'function') return;
+    const original = proto[name] as (...args: number[]) => unknown;
+    proto[name] = function patched(this: unknown, ...args: number[]): unknown {
+      if (counting) {
+        drawCalls += 1;
+        triangles += trianglesFrom(args[1] ?? 0, args[2] ?? 0);
+      }
+      return original.apply(this, args);
+    };
+  };
+  const context = (
+    globalThis as unknown as {
+      WebGL2RenderingContext?: { prototype: { [key: string]: unknown } };
+    }
+  ).WebGL2RenderingContext?.prototype;
+  patch(context, 'drawElements', (_first, count) => count / 3);
+  patch(context, 'drawArrays', (_first, count) => count / 3);
+  patch(context, 'drawElementsInstanced', (_first, count) => count / 3);
+  patch(context, 'drawArraysInstanced', (_first, count) => count / 3);
+  counting = true;
 
   const readCounters = (): void => {
     const info = three.renderer?.info?.render;
-    if (info) {
+    if (info && info.calls > drawCalls) {
       drawCalls = info.calls;
       triangles = info.triangles;
     }
@@ -113,9 +144,12 @@ export function installDebugHook(app: VoxelApp): void {
     const now = performance.now();
     frameMs = now - lastFrameAt;
     lastFrameAt = now;
-    samples[sampleIndex] = frameMs;
-    sampleIndex = (sampleIndex + 1) % samples.length;
-    sampleCount = Math.min(samples.length, sampleCount + 1);
+    // Snapshot the GL counters of the frame that just finished, then zero them
+    // for the next one.
+    lastCalls = drawCalls;
+    lastTriangles = triangles;
+    drawCalls = 0;
+    triangles = 0;
     readCounters();
     requestAnimationFrame(tick);
   };
@@ -136,11 +170,10 @@ export function installDebugHook(app: VoxelApp): void {
       chunks: view.manager?.stats.rendered ?? 0,
     }),
     perf: () => {
-      readCounters();
       return {
         chunks: view.manager?.stats.rendered ?? 0,
-        drawCalls,
-        triangles,
+        drawCalls: Math.max(lastCalls, drawCalls),
+        triangles: Math.max(lastTriangles, triangles),
         frameMs: Number(frameMs.toFixed(2)),
         fps: Number((1000 / Math.max(0.01, frameMs)).toFixed(1)),
       };
