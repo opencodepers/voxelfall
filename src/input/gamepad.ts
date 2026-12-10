@@ -20,7 +20,7 @@ export interface GamepadState {
   jump: boolean;
   /** Held while the trigger is down. */
   mine: boolean;
-  /** Infantry: true for one poll on the press edge. */
+  /** True for one poll on the press edge. */
   place: boolean;
   /** True for one poll on the press edge. */
   inventory: boolean;
