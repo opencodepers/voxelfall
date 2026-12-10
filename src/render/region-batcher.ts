@@ -68,7 +68,7 @@ function attributeNamesFor(layer: RegionLayer): readonly string[] {
 interface MergedAttribute {
   readonly name: string;
   readonly itemSize: number;
-  readonly array: Float32Array | Uint16Array | Uint32Array;
+  readonly array: Float32Array | Uint16Array;
 }
 
 /**
@@ -98,7 +98,7 @@ export function mergeRegion(entries: readonly RegionChunk[], layer: RegionLayer)
     const source = entries[0]!.geometry.getAttribute(name);
     const array =
       name === 'aLayer'
-        ? new Uint32Array(vertexTotal * source.itemSize)
+        ? new Uint16Array(vertexTotal * source.itemSize)
         : new Float32Array(vertexTotal * source.itemSize);
     return { name, itemSize: source.itemSize, array };
   });
