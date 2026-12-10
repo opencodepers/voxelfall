@@ -40,23 +40,30 @@ function box(
   return mesh;
 }
 
+/**
+ * A gull: pale body with dark wings and a dark tail, so it reads as a bird
+ * against a bright sky instead of as a white cloud.
+ */
 function buildBird(): THREE.Group {
   const group = new THREE.Group();
-  const body = box(0.42, 0.3, 0.72, 'skyLow', 0, 0, 0);
+  const body = box(0.34, 0.24, 0.62, 'paper', 0, 0, 0);
   group.add(body);
-  const head = box(0.28, 0.26, 0.28, 'paper', 0, 0.18, -0.34);
+  const belly = box(0.26, 0.12, 0.5, 'chalk', 0, -0.12, 0.02);
+  group.add(belly);
+  const head = box(0.22, 0.2, 0.22, 'paper', 0, 0.14, -0.32);
   group.add(head);
-  const beak = box(0.12, 0.1, 0.18, 'ember', 0, 0.16, -0.52);
+  const beak = box(0.09, 0.07, 0.16, 'ember', 0, 0.12, -0.46);
   group.add(beak);
-  const tail = box(0.24, 0.08, 0.32, 'mist', 0, 0.02, 0.46);
+  const tail = box(0.2, 0.06, 0.3, 'ash', 0, 0.02, 0.42);
   group.add(tail);
 
   const wings: THREE.Object3D[] = [];
   for (const side of [-1, 1]) {
     const pivot = new THREE.Group();
-    pivot.position.set(side * 0.2, 0.06, 0);
-    const wing = box(0.72, 0.06, 0.34, 'mist', side * 0.36, 0, 0);
-    pivot.add(wing);
+    pivot.position.set(side * 0.16, 0.06, 0);
+    const wing = box(0.62, 0.05, 0.28, 'slate', side * 0.32, 0, 0);
+    const tip = box(0.16, 0.05, 0.22, 'ink', side * 0.66, 0, 0.06);
+    pivot.add(wing, tip);
     group.add(pivot);
     wings.push(pivot);
   }
@@ -117,6 +124,7 @@ function buildShade(): THREE.Group {
   const cloak = box(0.82, 0.5, 0.5, 'ink', 0, 0.35, 0.02);
   group.add(cloak);
   const head = box(0.5, 0.46, 0.46, 'shadow', 0, 1.55, -0.02);
+  group.add(head);
   group.add(head);
   const eyeLeft = box(0.1, 0.08, 0.04, 'ember', -0.12, 1.58, -0.26, true);
   const eyeRight = box(0.1, 0.08, 0.04, 'ember', 0.12, 1.58, -0.26, true);
