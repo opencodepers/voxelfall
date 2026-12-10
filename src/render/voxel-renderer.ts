@@ -532,6 +532,21 @@ export class VoxelRenderer implements Renderer {
     return geometry;
   }
 
+  /** One geometry for a chunk's water layer, already moved to world height. */
+  private buildWaterGeometry(cy: number, water: ChunkMeshWater): THREE.BufferGeometry {
+    const geometry = new THREE.BufferGeometry();
+    // Copied for the same reason as the opaque layer: the merge moves it.
+    geometry.setAttribute('position', new THREE.BufferAttribute(water.positions.slice(), 3));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(water.normals, 3));
+    geometry.setAttribute('uv', new THREE.BufferAttribute(water.uvs, 2));
+    geometry.setAttribute('aSky', new THREE.BufferAttribute(water.skyLight, 1));
+    geometry.setAttribute('aBlock', new THREE.BufferAttribute(water.blockLight, 1));
+    geometry.setAttribute('aDepth', new THREE.BufferAttribute(water.depths, 1));
+    geometry.setIndex(new THREE.BufferAttribute(water.indices, 1));
+    geometry.translate(0, cy * CHUNK_SIZE, 0);
+    return geometry;
+  }
+
   /**
    * Rebuilds the regions that changed since the last frame. Every chunk of a
    * dirty region is turned into a geometry, merged with its neighbours, and
@@ -610,6 +625,9 @@ export class VoxelRenderer implements Renderer {
       }
 
       if (opaqueMesh || waterMesh) this.regions.set(key, { opaque: opaqueMesh, water: waterMesh });
+      // New or changed terrain must reach the shadow map once, or a block
+      // placed or mined after the last shadow render casts no shadow.
+      this.shadowSystem?.invalidate();
     }
     this.dirtyRegions.clear();
   }
@@ -796,35 +814,6 @@ export class VoxelRenderer implements Renderer {
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     });
-  }
-
-  private buildWaterGeometry(cy: number, water: ChunkMeshWater): THREE.BufferGeometry {
-    const geometry = new THREE.BufferGeometry();
-    // Copied for the same reason as the opaque layer: the merge moves it.
-    geometry.setAttribute('position', new THREE.BufferAttribute(water.positions.slice(), 3));
-    geometry.setAttribute('normal', new THREE.BufferAttribute(water.normals, 3));
-    geometry.setAttribute('uv', new THREE.BufferAttribute(water.uvs, 2));
-    geometry.setAttribute('aSky', new THREE.BufferAttribute(water.skyLight, 1));
-    geometry.setAttribute('aBlock', new THREE.BufferAttribute(water.blockLight, 1));
-    geometry.setAttribute('aDepth', new THREE.BufferAttribute(water.depths, 1));
-    geometry.setIndex(new THREE.BufferAttribute(water.indices, 1));
-    const center = new THREE.Vector3(
-      (water.bounds.min.x + water.bounds.max.x) * 0.5,
-      (water.bounds.min.y + water.bounds.max.y) * 0.5,
-      (water.bounds.min.z + water.bounds.max.z) * 0.5,
-    );
-    const radius = Math.max(
-      0.5,
-      Math.hypot(
-        water.bounds.max.x - water.bounds.min.x,
-        water.bounds.max.y - water.bounds.min.y,
-        water.bounds.max.z - water.bounds.min.z,
-      ) * 0.5,
-    );
-    geometry.boundingSphere = new THREE.Sphere(center, radius);
-    // The region sits at y = 0, so the chunk's own height is baked in here.
-    geometry.translate(0, cy * CHUNK_SIZE, 0);
-    return geometry;
   }
 
   private createSky(): void {
