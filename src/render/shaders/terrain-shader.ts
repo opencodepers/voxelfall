@@ -99,9 +99,11 @@ export const TERRAIN_VERTEX_SHADER = /* glsl */ `
 
     vec4 world = modelMatrix * vec4(position, 1.0);
 
-    // Slow tint field about thirty blocks wide. The per-block jitter travels in
-    // the aTile attribute, so one block always gets one value on every face.
-    vWide = valueNoise(world.xz * 0.029) * 0.62 + valueNoise(world.xz * 0.108) * 0.38;
+    // Broad soft field: roughly 55, 13 and 5 blocks between light patches.
+    // Nothing here is per block, so a flat meadow has no visible grid.
+    vWide = valueNoise(world.xz * 0.018 + 7.3) * 0.34
+      + valueNoise(world.xz * 0.075 + 19.1) * 0.36
+      + valueNoise(world.xz * 0.185 + 3.7) * 0.30;
 
     float sway = aSway * uWind;
     float phase = modelMatrix[3].x * 0.43 + modelMatrix[3].z * 0.61 + world.x * 0.19 + world.z * 0.23;
@@ -142,6 +144,7 @@ export const TERRAIN_FRAGMENT_SHADER = /* glsl */ `
   uniform float uPosterize;
   uniform float uPackStyle;
   uniform float uEmissive;
+  uniform float uTime;
 
   uniform sampler2D uShadow0;
   uniform sampler2D uShadow1;
@@ -190,6 +193,23 @@ ${BIOME_FOLIAGE_GLSL}
 
   float unpackDepth(vec4 value) {
     return dot(value, UNPACK_FACTORS);
+  }
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  float valueNoise(vec2 p) {
+    vec2 cell = floor(p);
+    vec2 frac = fract(p);
+    frac = frac * frac * (3.0 - 2.0 * frac);
+    float a = hash12(cell);
+    float b = hash12(cell + vec2(1.0, 0.0));
+    float c = hash12(cell + vec2(0.0, 1.0));
+    float d = hash12(cell + vec2(1.0, 1.0));
+    return mix(mix(a, b, frac.x), mix(c, d, frac.x), frac.y);
   }
 
   float shadowLookup(sampler2D map, mat4 matrix, vec3 world, vec3 normal, float bias) {
@@ -248,20 +268,28 @@ ${BIOME_FOLIAGE_GLSL}
     if (maskKind > 0.5) {
       float maskLuma = dot(albedo, vec3(0.2126, 0.7152, 0.0722));
       vec3 biomeColour = maskKind > 1.5 ? biomeFoliage(biomeId) : biomeGrass(biomeId);
-      albedo = biomeColour * (maskLuma * 4.0);
+      // The four variants of a mask tile are different noise draws, so the full
+      // 4x stretch turns each block into its own bright or dark square. Pull
+      // most of that detail back to the family mean: the field reads as one
+      // surface, shaded by the smooth world-space field instead.
+      albedo = biomeColour * mix(1.0, maskLuma * 4.0, 0.42);
     }
 
     // Slow meadow patches. Family 1 is turf, 2 is foliage, 3 is earth and
     // timber, so only the green surfaces take the full ramp.
-    float tint = clamp(vWide + (jitterBucket / 31.0 - 0.5) * 0.3, 0.0, 1.0);
-    // The pack art already varies per tile, so the wide tint stays gentle.
-    float tintStrength = family < 0.5 ? 0.0 : (family < 1.5 ? 0.15 : (family < 2.5 ? 0.12 : 0.08));
+    // Only a whisper of per-block variation is left; the field comes from the
+    // smooth vWide noise, so no single block reads as its own square.
+    float tint = clamp(vWide + (jitterBucket / 31.0 - 0.5) * 0.05, 0.0, 1.0);
+    float tintStrength = family < 0.5 ? 0.0 : (family < 1.5 ? 0.13 : (family < 2.5 ? 0.1 : 0.07));
     vec3 tintColour = tint < 0.3333
       ? mix(TINT_DEEP, TINT_BASE, tint * 3.0)
       : (tint < 0.6667
         ? mix(TINT_BASE, TINT_LIGHT, (tint - 0.3333) * 3.0)
         : mix(TINT_LIGHT, TINT_WARM, (tint - 0.6667) * 3.0));
-    albedo = mix(albedo, tintColour, tintStrength);
+    // Pull only part of the way toward the ramp and add a soft light/dark
+    // shift, so turf keeps its hue and gains patches, not new colours.
+    albedo = mix(albedo, mix(albedo, tintColour, 0.55), tintStrength);
+    albedo *= mix(0.95, 1.05, vWide);
 
     vec3 normal = normalize(vNormal);
     vec3 viewDir = normalize(cameraPosition - vWorldPos);
@@ -288,9 +316,20 @@ ${BIOME_FOLIAGE_GLSL}
     // the lit side is compressed, so wide flat faces read as one surface.
     float ndlRaw = dot(normal, uSunDir);
     float ndl = 0.14 + 0.86 * pow(max(ndlRaw, 0.0), 0.75);
-    vec3 sun = uSunColor * ndl * shadow;
+    // Soft cloud shadow: slow drifting noise at about a tenth of the light, so
+    // the meadow gets broad gentle shade and never straight bands.
+    float cloudA = valueNoise(vWorldPos.xz * 0.011 + vec2(uTime * 0.006, uTime * 0.004));
+    float cloudB = valueNoise(vWorldPos.xz * 0.027 - vec2(uTime * 0.004, uTime * 0.007) + 13.0);
+    float cloudField = cloudA * 0.62 + cloudB * 0.38;
+    float cloudShade = 1.0 - smoothstep(0.46, 0.86, cloudField) * 0.1;
+    // KEY_GAIN and FILL_GAIN keep the light gentle: the sun colour and the
+    // ambient arrive already scaled by the renderer, and a full key plus a full
+    // fill blows the turf out to neon.
+    const float KEY_GAIN = 0.63;
+    const float FILL_GAIN = 0.6;
+    vec3 sun = uSunColor * KEY_GAIN * ndl * shadow * cloudShade;
     float shadowFill = mix(0.68, 1.0, shadow);
-    vec3 lit = albedo * (uAmbient * shadowFill + sun) * (0.3 + 0.8 * sky) * ao;
+    vec3 lit = albedo * (uAmbient * FILL_GAIN * shadowFill + sun) * (0.3 + 0.8 * sky) * ao;
     lit += albedo * uTorchColor * torch * (1.65 + uPackStyle * 0.1);
     lit += albedo * uGlowColor * glow * uEmissive;
 
@@ -308,7 +347,8 @@ ${BIOME_FOLIAGE_GLSL}
 
     vec3 color = lit;
     color = mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, uSaturation);
-    color = max(vec3(0.0), (color - 0.18) * uContrast + 0.18);
+    // Gentle around mid grey with a lifted toe: warm, never crushed.
+    color = max(vec3(0.0), (color - 0.18) * uContrast + 0.18) * 1.02;
 
     if (uPosterize > 1.5) {
       vec3 quantized = floor(color * uPosterize + 0.5) / uPosterize;
