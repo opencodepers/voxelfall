@@ -736,16 +736,18 @@ export function findSpawn(seed: number): SpawnPoint {
   if (village) {
     let villageSpawn: { x: number; z: number; height: number; biome: Biome } | null = null;
     let villageScore = -Infinity;
-    for (let dx = -52; dx <= 52; dx += 4) {
-      for (let dz = -52; dz <= 52; dz += 4) {
+    for (let dx = -70; dx <= 70; dx += 3) {
+      for (let dz = -70; dz <= 70; dz += 3) {
         const x = village.x + dx;
         const z = village.z + dz;
         const distance = Math.hypot(dx, dz);
-        if (distance < village.radius + 10 || distance > 52) continue;
+        // Stand well back: 40 to 60 blocks out, so the first frame shows the
+        // houses across open meadow instead of squeezing between two walls.
+        if (distance < Math.max(village.radius + 18, 40) || distance > 70) continue;
         const height = heightAt(seed, x, z);
         const biome = biomeAt(seed, x, z);
         if (height <= SEA_LEVEL + 1 || biome === 'ocean' || biome === 'shore' || biome === 'peak') continue;
-        let score = 100 - Math.abs(distance - 32) * 1.6;
+        let score = 100 - Math.abs(distance - 52) * 1.6;
         if (biome === 'cherry') score += 45;
         else if (biome === 'meadow') score += 36;
         else if (biome === 'forest') score += 26;
