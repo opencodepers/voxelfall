@@ -21,8 +21,10 @@ import {
   type MeshBounds,
   type Vec3,
 } from '../contracts';
-import { hashBlock, tileOrientation, tintFamily, variantTileIndex } from '../art/atlas-layout';
+import { hashBlock, maskKind, tileOrientation, tintFamily, variantTileIndex } from '../art/atlas-layout';
+import { biomeIndex } from '../art/biome-tint';
 import { computeChunkLight } from './light';
+import { biomeAt } from './worldgen';
 
 type Lookup = readonly (BlockDefinition | undefined)[];
 
@@ -265,25 +267,45 @@ export interface StyledChunkMesh extends ChunkMesh {
   readonly tiles?: Float32Array;
 }
 
-/** Style code for one block face, from a hash of its world position. */
+/**
+ * Style code for one block face, from a hash of its world position.
+ *
+ * Bits, low to high: orientation 0..7, tint family 0..3, jitter bucket 0..31,
+ * biome index 0..8, mask kind 0..2. Only the greyscale masks carry a biome.
+ */
 function tileCode(
   worldX: number,
   worldY: number,
   worldZ: number,
   texture: string,
   allowTurns: boolean,
+  biome: number,
 ): number {
   const orientation = tileOrientation(hashBlock(worldX, worldY, worldZ, 53), allowTurns);
   const jitter = Math.min(31, Math.floor(hashBlock(worldX, worldY, worldZ, 89) * 32));
-  return orientation + tintFamily(texture) * 8 + jitter * 32;
+  const mask = maskKind(texture);
+  const biomeBits = mask > 0 ? biome * 1024 + mask * 16384 : 0;
+  return orientation + tintFamily(texture) * 8 + jitter * 32 + biomeBits;
 }
 
 export function meshChunk(
   chunk: ChunkData,
   registry: BlockRegistry,
   neighbours: ChunkNeighbours = {},
+  seed = 0,
 ): StyledChunkMesh {
   if (!chunk.skyLight || !chunk.blockLight) computeChunkLight(chunk, registry, neighbours);
+
+  // Biome per column, computed once per chunk and only for the mask tiles.
+  const biomeCache = new Map<number, number>();
+  const biomeAtColumn = (x: number, z: number): number => {
+    const key = ((x & 0xffff) << 16) | (z & 0xffff);
+    const cached = biomeCache.get(key);
+    if (cached !== undefined) return cached;
+    const value = biomeIndex(biomeAt(seed, x, z));
+    biomeCache.set(key, value);
+    return value;
+  };
   const lookup = buildLookup(registry);
   const positions: number[] = [];
   const normals: number[] = [];
@@ -367,7 +389,8 @@ export function meshChunk(
         const worldY = chunk.cy * CHUNK_SIZE + y;
         const worldZ = chunk.cz * CHUNK_SIZE + z;
         const layer = variantTileIndex(texture, hashBlock(worldX, worldY, worldZ, 17));
-        const tile = tileCode(worldX, worldY, worldZ, texture, false);
+        const maskType = maskKind(texture);
+        const tile = tileCode(worldX, worldY, worldZ, texture, false, maskType > 0 ? biomeAtColumn(worldX, worldZ) : 0);
         const index = chunkIndex(x, y, z);
         const sky = (chunk.skyLight?.[index] ?? 15) / 15;
         const block = (chunk.blockLight?.[index] ?? 0) / 15;
@@ -451,7 +474,8 @@ export function meshChunk(
           const layer = variantTileIndex(texture, hashBlock(worldX, worldY, worldZ, 17));
           // Top and bottom tiles may also turn a quarter: they are read from above.
           const turns = face.name === 'up' || face.name === 'down';
-          const tile = tileCode(worldX, worldY, worldZ, texture, turns);
+          const maskType = maskKind(texture);
+          const tile = tileCode(worldX, worldY, worldZ, texture, turns, maskType > 0 ? biomeAtColumn(worldX, worldZ) : 0);
           const ao: number[] = [1, 1, 1, 1];
           const sky: number[] = [0, 0, 0, 0];
           const block: number[] = [0, 0, 0, 0];
