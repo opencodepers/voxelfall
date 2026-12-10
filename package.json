@@ -8,7 +8,9 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "capture": "node tools/capture/capture.mjs",
+    "check:world": "node tools/check/floating.mjs"
   },
   "dependencies": {
     "three": "^0.169.0"

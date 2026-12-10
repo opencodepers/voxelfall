@@ -1,5 +1,6 @@
 import './styles/base.css';
 import './styles/ui.css';
+import { installDebugHook } from './app/debug-hook';
 import { VoxelApp } from './app/voxel-app';
 import { installTheme } from './ui/theme';
 
@@ -13,6 +14,11 @@ if (!canvas || !uiRoot) {
 }
 
 const app = new VoxelApp(canvas, uiRoot);
+
+// Test hook for tools/capture. Only mounted when the URL has ?debug=1.
+if (new URLSearchParams(window.location.search).get('debug') === '1') {
+  installDebugHook(app);
+}
 
 app.start().catch((error: unknown) => {
   const message = error instanceof Error ? error.message : String(error);
