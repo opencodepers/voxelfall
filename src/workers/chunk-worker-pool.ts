@@ -27,6 +27,8 @@ export class ChunkWorkerPool {
   private nextRequestId = 1;
   private cursor = 0;
   private disposed = false;
+  /** One world per pool, so the last generated seed is the world seed. */
+  private seed = 0;
 
   constructor(workerCount = defaultWorkerCount()) {
     for (let index = 0; index < workerCount; index += 1) {
@@ -49,6 +51,7 @@ export class ChunkWorkerPool {
   }
 
   async generate(seed: number, cx: number, cy: number, cz: number): Promise<ChunkData> {
+    this.seed = seed;
     const response = await this.dispatch((requestId) => ({
       type: 'generate',
       requestId,
@@ -64,8 +67,9 @@ export class ChunkWorkerPool {
     const response = await this.dispatch((requestId) => ({
       type: 'mesh',
       requestId,
-      payload: { chunk, neighbours, relight: relight || undefined },
-    }));
+      // The seed rides along so the worker can tint grass and leaves by biome.
+      payload: { chunk, neighbours, relight: relight || undefined, seed: this.seed },
+    }) as WorkerRequest);
     if (response.type !== 'meshed') {
       throw new Error('Worker did not return a mesh.');
     }

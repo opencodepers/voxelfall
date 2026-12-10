@@ -146,6 +146,18 @@ export function tileOrientation(seed: number, allowTurns = true): number {
 }
 
 /**
+ * Mask kind written to the mesh: 0 coloured art, 1 grass mask, 2 leaf mask.
+ * The pack ships these tiles grey and the shader colours them by biome, the
+ * way the pack's own game does. Everything else keeps its painted colour.
+ */
+export function maskKind(key: string): number {
+  const base = baseTileKey(key);
+  if (base === 'grass-top') return 1;
+  if (base === 'leaves') return 2;
+  return 0;
+}
+
+/**
  * Tint family written to the mesh: 0 none, 1 meadow grass, 2 foliage,
  * 3 earth, sand, stone and timber. The shader turns this into a strength.
  */

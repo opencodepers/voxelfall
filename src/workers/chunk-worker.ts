@@ -50,7 +50,10 @@ scope.onmessage = (event: MessageEvent<WorkerRequest>) => {
         const chunk = request.payload.chunk;
         const neighbours = request.payload.neighbours ?? {};
         if (request.payload.relight) computeChunkLight(chunk, registry, neighbours);
-        const mesh = meshChunk(chunk, registry, neighbours);
+        // The pool sends the world seed with every mesh so grass and leaves
+        // can take their biome colour. Older requests fall back to no tint.
+        const seed = (request.payload as { seed?: number }).seed ?? 0;
+        const mesh = meshChunk(chunk, registry, neighbours, seed);
         const transfer: Transferable[] = [
           mesh.positions.buffer as ArrayBuffer,
           mesh.normals.buffer as ArrayBuffer,
