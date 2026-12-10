@@ -43,7 +43,7 @@ export class MainMenuView {
             <span>Credits</span>${icon('credits')}
           </button>
         </div>
-        <p class="vf-note" data-status>${icon('cube')}All terrain and textures are generated in code.</p>
+        <p class="vf-note" data-status>${icon('cube')}Block textures: Pixel Perfection Fidelity by XSSheep, CC BY 4.0. The world itself is generated in code.</p>
       </div>
       <aside class="vf-card vf-menu__notes" aria-label="Field notes">
         <p class="vf-label">Field notes</p>
@@ -54,7 +54,7 @@ export class MainMenuView {
           <dt>E</dt><dd>Inventory and hotbar.</dd>
         </dl>
       </aside>
-      <footer class="vf-menu__footer">VOXELFALL v0.4 · three.js / WebGL2 · original procedural art</footer>
+      <footer class="vf-menu__footer">VOXELFALL v0.4 · three.js / WebGL2 · textures by XSSheep (Pixel Perfection Fidelity, CC BY 4.0)</footer>
     `;
 
     const seedInput = element.querySelector<HTMLInputElement>('[data-seed]');
