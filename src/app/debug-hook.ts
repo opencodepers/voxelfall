@@ -23,7 +23,7 @@ import type { ChunkManager } from '../world/chunk-manager';
 import type { Biome, SpawnPoint } from '../world/worldgen';
 import type { VoxelApp } from './voxel-app';
 
-/** Counters for one frame, counted at the GL entry points. */
+/** One frame of renderer counters, read from Three's own info block. */
 export interface FrameStats {
   /** Chunk meshes with a live handle. */
   chunks: number;
@@ -82,16 +82,8 @@ interface AppView {
   lastPosition: Vec3;
 }
 
-/** Three's renderer, reached through the voxel renderer's private field. */
-interface ThreeView {
-  renderer?: {
-    info: { autoReset: boolean; render: { calls: number; triangles: number }; reset(): void };
-  } | null;
-}
-
 export function installDebugHook(app: VoxelApp): void {
   const view = app as unknown as AppView;
-  const three = view.renderer as unknown as ThreeView;
 
   let lastFrameAt = performance.now();
   let frameMs = 16.7;
@@ -99,6 +91,9 @@ export function installDebugHook(app: VoxelApp): void {
   let triangles = 0;
   let lastCalls = 0;
   let lastTriangles = 0;
+  const samples = new Float64Array(120);
+  let sampleCount = 0;
+  let sampleIndex = 0;
 
   // Count the real GL calls instead of trusting a library counter: every draw
   // the frame issues passes through these four entry points, shadows and post
@@ -130,13 +125,10 @@ export function installDebugHook(app: VoxelApp): void {
   patch(context, 'drawArraysInstanced', (_first, count) => count / 3);
   counting = true;
 
-  const readCounters = (): void => {
-    const info = three.renderer?.info?.render;
-    if (info && info.calls > drawCalls) {
-      drawCalls = info.calls;
-      triangles = info.triangles;
-    }
-  };
+  // Three's own info block is reset by every render call, and the composer
+  // makes many calls per frame (shadow cascades, then each post pass), so its
+  // triangle count only ever holds the last pass. The patched GL counters above
+  // add up every draw of the frame, which is what we want.
 
   // Readable counters are only correct right after a render, so this runs on
   // its own frame hook and reports the last frame it saw.
@@ -144,13 +136,15 @@ export function installDebugHook(app: VoxelApp): void {
     const now = performance.now();
     frameMs = now - lastFrameAt;
     lastFrameAt = now;
+    samples[sampleIndex] = frameMs;
+    sampleIndex = (sampleIndex + 1) % samples.length;
+    sampleCount = Math.min(samples.length, sampleCount + 1);
     // Snapshot the GL counters of the frame that just finished, then zero them
     // for the next one.
     lastCalls = drawCalls;
     lastTriangles = triangles;
     drawCalls = 0;
     triangles = 0;
-    readCounters();
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
