@@ -5,6 +5,7 @@
  */
 
 import { buildAtlas, type BuiltAtlas } from '../art/atlas';
+import { loadPackAtlas } from '../art/pack-atlas';
 import {
   EventBus,
   Events,
@@ -16,6 +17,7 @@ import {
   type InputMode,
   type QualityPreset,
   type ShaderPackId,
+  type TextureKey,
   type ToolKind,
   type Vec3,
 } from '../contracts';
@@ -48,6 +50,14 @@ import { MobManager } from '../game/mobs';
 import { DropManager } from '../game/drops';
 import { audio, type AmbientScene } from '../audio/audio';
 import { hasSave, loadSettings, loadWorld, saveSettings, saveWorld, SAVE_VERSION, type WorldSave } from '../game/save';
+import {
+  DEFAULT_TEXTURE_PACK,
+  TEXTURE_PACK_OPTIONS,
+  readTexturePackPreference,
+  saveTexturePackPreference,
+  texturePackLabel,
+  type TexturePackId,
+} from '../game/texture-pack';
 import { TouchControls } from '../input/touch-controls';
 import { GamepadInput, detectInputMode } from '../input/gamepad';
 
@@ -80,7 +90,13 @@ export class VoxelApp {
   private readonly events = new EventBus();
   private readonly canvas: HTMLCanvasElement;
   private readonly uiRoot: HTMLElement;
-  private readonly atlas: BuiltAtlas;
+  /** Code-drawn atlas. Kept for the "Handcrafted" option and as pack fallback. */
+  private readonly handcraftedAtlas: BuiltAtlas;
+  /** Small view over the active atlas, so hotbar icons follow a pack switch. */
+  private readonly atlasView: BuiltAtlas;
+  private atlas: BuiltAtlas;
+  private packAtlas: BuiltAtlas | null = null;
+  private texturePack: TexturePackId = DEFAULT_TEXTURE_PACK;
   private readonly registry: BlockRegistry;
   private readonly renderer: VoxelRenderer;
   private readonly pool: ChunkWorkerPool;
@@ -141,7 +157,14 @@ export class VoxelApp {
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement) {
     this.canvas = canvas;
     this.uiRoot = uiRoot;
-    this.atlas = buildAtlas();
+    this.handcraftedAtlas = buildAtlas();
+    this.atlas = this.handcraftedAtlas;
+    // Only previewUrl is read by the UI, and it always asks the active atlas.
+    const atlasView = Object.create(this.handcraftedAtlas) as BuiltAtlas;
+    Object.defineProperty(atlasView, 'previewUrl', {
+      value: (key: TextureKey, scale?: number) => this.atlas.previewUrl(key, scale),
+    });
+    this.atlasView = atlasView;
     this.registry = createDefaultRegistry();
     this.renderer = new VoxelRenderer({ atlas: this.atlas, registry: this.registry });
     this.pool = new ChunkWorkerPool();
@@ -168,6 +191,10 @@ export class VoxelApp {
     this.state.settings.sfxVolume ??= 0.85;
     this.inputMode = this.state.settings.inputMode ?? detectInputMode();
     this.state.settings.inputMode = this.inputMode;
+
+    // Block art: the pack is the default look, the handcrafted atlas a fallback.
+    this.texturePack = readTexturePackPreference();
+    await this.applyTexturePack(this.texturePack, false);
 
     await this.renderer.init(this.canvas, {
       quality: detected,
@@ -417,7 +444,7 @@ export class VoxelApp {
       this.sceneReady = true;
 
       this.hud = new HudView({
-        atlas: this.atlas,
+        atlas: this.atlasView,
         registry: this.registry,
         hotbar: this.state.hotbar,
         seed: this.seed,
@@ -540,7 +567,7 @@ export class VoxelApp {
     if (document.pointerLockElement === this.canvas) document.exitPointerLock();
 
     this.inventory = new InventoryView({
-      atlas: this.atlas,
+      atlas: this.atlasView,
       registry: this.registry,
       inventory: this.inventoryModel,
       onSelectSlot: (slot) => {
@@ -581,6 +608,24 @@ export class VoxelApp {
     }
   }
 
+  /** Pack atlas, built once and reused. Null when the sheet is missing. */
+  private async packAtlasForDisplay(): Promise<BuiltAtlas | null> {
+    if (!this.packAtlas) this.packAtlas = await loadPackAtlas(this.handcraftedAtlas);
+    return this.packAtlas;
+  }
+
+  /** Switch block art live. Every atlas shares the layout, so no remesh. */
+  private async applyTexturePack(id: TexturePackId, persist = true): Promise<void> {
+    const pack = id === 'pack' ? await this.packAtlasForDisplay() : null;
+    const next = pack ?? this.handcraftedAtlas;
+    this.texturePack = pack ? 'pack' : 'handcrafted';
+    this.atlas = next;
+    this.renderer.setAtlas(next);
+    if (persist) saveTexturePackPreference(this.texturePack);
+    this.syncHotbar();
+    this.hud?.showNotice(`Texture pack: ${texturePackLabel(this.texturePack)}`);
+  }
+
   private openSettings(): void {
     if (this.overlay) return;
     this.settingsFromPlay = this.sceneReady;
@@ -613,6 +658,15 @@ export class VoxelApp {
         label: pack.label,
         hint: pack.hint,
       })),
+      texturePack: this.texturePack,
+      textureOptions: TEXTURE_PACK_OPTIONS.map((option) => ({
+        id: option.id,
+        label: option.label,
+        hint: option.hint,
+      })),
+      onTexturePack: (id: TexturePackId) => {
+        void this.applyTexturePack(id);
+      },
       onQuality: (preset: QualityPreset) => {
         this.renderer.setQualityPreset(preset);
         const config = qualityConfig(preset);
@@ -680,6 +734,8 @@ export class VoxelApp {
           DEFAULT_SETTINGS.musicVolume ?? 0.55,
           DEFAULT_SETTINGS.sfxVolume ?? 0.85,
         );
+        this.texturePack = DEFAULT_TEXTURE_PACK;
+        void this.applyTexturePack(DEFAULT_TEXTURE_PACK);
         this.persistSettings();
         this.hud?.showNotice('Settings reset');
       },
