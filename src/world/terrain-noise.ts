@@ -56,6 +56,26 @@ export function fbm2(x: number, z: number, seed: number, octaves: number): numbe
   return value / total;
 }
 
+/**
+ * Ridged fractal noise: sharp crests and flat troughs, 0..1. The ridge is the
+ * fold of a value field, so crests line up into long mountain spines instead of
+ * the round blobs plain fbm gives.
+ */
+export function ridged2(x: number, z: number, seed: number, octaves: number): number {
+  let value = 0;
+  let amplitude = 1;
+  let total = 0;
+  let frequency = 1;
+  for (let octave = 0; octave < octaves; octave += 1) {
+    const n = value2(x * frequency, z * frequency, seed + octave * 173);
+    value += (1 - Math.abs(n * 2 - 1)) * amplitude;
+    total += amplitude;
+    amplitude *= 0.5;
+    frequency *= 2.1;
+  }
+  return value / total;
+}
+
 export function value3(x: number, y: number, z: number, seed: number): number {
   const x0 = Math.floor(x);
   const y0 = Math.floor(y);

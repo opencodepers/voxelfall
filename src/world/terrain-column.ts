@@ -10,6 +10,7 @@ import { isCave, isRavine } from './terrain-caves';
 import { sampleTerrain } from './terrain-height';
 import { hash2, hash3 } from './terrain-noise';
 import { addTrees } from './terrain-vegetation';
+import { dropLooseBlocks } from './structure-support';
 import { siteCoversPoint, writeStructures, type StructureTerrainQuery } from './structures';
 import type { Biome } from './terrain-types';
 
@@ -95,6 +96,8 @@ export function generateChunk(seed: number, cx: number, cy: number, cz: number):
   // clear of every site footprint instead.
   const structureQuery: StructureTerrainQuery = { sample: (x, z) => sampleTerrain(seed, x, z) };
   writeStructures(chunk, seed, structureQuery);
+  // A structure block can be left hanging when the ground under it moves.
+  dropLooseBlocks(chunk, structureQuery);
   addTrees(chunk, seed, (x, z) => siteCoversPoint(seed, structureQuery, x, z, 5));
 
   // Flowers and grass clumps on open meadow and cherry ground. Each one sits

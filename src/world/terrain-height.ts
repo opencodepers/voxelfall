@@ -1,19 +1,41 @@
 /**
- * Height field: continent, hills, detail, ridged mountains, river carving and
- * the biome lookup for one column.
+ * Height field: one broad valley floor, ridged mountains far out with saddles
+ * through them, a distant sea, river carving and the biome lookup for a column.
+ *
+ * Every term is low frequency on purpose: shape over hundreds of blocks, detail
+ * over ten. That keeps the ground walkable, because the slope of a smooth field
+ * is small, and it stops the terrain reading as noise.
  */
 
 import { CHUNK_HEIGHT } from '../contracts';
 import { SEA_LEVEL } from './blocks';
 import { classifyBiome, moistureAt, temperatureAt } from './terrain-biomes';
-import { fbm2, smoothstep, value2 } from './terrain-noise';
+import { fbm2, ridged2, smoothstep, value2 } from './terrain-noise';
 import { riverStrength } from './terrain-rivers';
 import type { Biome, TerrainSample } from './terrain-types';
 
+/**
+ * Flat valley floor out to here, then the ridge starts to lift. The ridge has
+ * to stand inside the view distance (12 chunks, fog at 190) or the horizon is
+ * empty, so it starts at 130 and is at full height by 240.
+ */
+const VALLEY_EDGE = 130;
+const RIDGE_FULL = 240;
+/** How far the sea may cut below the floor, and where it is allowed to. */
+const SEA_DIP = 18;
+
+/**
+ * Mountain strength, 0 on the valley floor and up to 1 on a crest. Two saddles
+ * cut the ridge where a low-frequency band crosses it, so the far view has a
+ * way through instead of a wall all the way round.
+ */
 export function mountainField(seed: number, x: number, z: number): number {
-  const band = smoothstep(0.5, 0.72, fbm2(x * 0.0017, z * 0.0017, seed + 41, 3));
-  const ridge = 1 - Math.abs(value2(x * 0.0085, z * 0.0085, seed + 51) * 2 - 1);
-  return band * (0.35 + ridge * 0.65);
+  const rise = smoothstep(VALLEY_EDGE, RIDGE_FULL, Math.hypot(x, z));
+  if (rise <= 0) return 0;
+  const passBand = Math.abs(value2(x * 0.0011, z * 0.0011, seed + 61) - 0.5);
+  const pass = 1 - smoothstep(0.012, 0.05, passBand);
+  const ridge = ridged2(x * 0.0013, z * 0.0013, seed + 51, 3);
+  return rise * (1 - 0.85 * pass) * (0.25 + ridge * 0.75);
 }
 
 export function biomeAt(seed: number, x: number, z: number): Biome {
@@ -27,20 +49,23 @@ export function heightAt(seed: number, x: number, z: number): number {
 export function sampleTerrain(seed: number, worldX: number, worldZ: number): TerrainSample {
   const x = Math.floor(worldX);
   const z = Math.floor(worldZ);
-  const continent = fbm2(x * 0.0011, z * 0.0011, seed + 11, 4);
-  const hills = fbm2(x * 0.007, z * 0.007, seed + 21, 3);
-  const detail = fbm2(x * 0.026, z * 0.026, seed + 31, 2);
+  const distance = Math.hypot(x, z);
+
+  const swell = fbm2(x * 0.0012, z * 0.0012, seed + 71, 2);
+  const rolling = fbm2(x * 0.004, z * 0.004, seed + 21, 3);
+  const detail = fbm2(x * 0.018, z * 0.018, seed + 31, 2);
+  const basin = fbm2(x * 0.0009, z * 0.0009, seed + 11, 3);
   const mountain = mountainField(seed, x, z);
   const river = riverStrength(seed, x, z);
 
-  let height: number;
-  if (continent < 0.46) {
-    const depth = smoothstep(0.46, 0.3, continent);
-    height = SEA_LEVEL - 3 - depth * 14 + (detail - 0.5) * 2;
-  } else {
-    height = SEA_LEVEL + (continent - 0.46) * 56 + (hills - 0.5) * 11 + (detail - 0.5) * 3.5;
-    height += mountain * mountain * 34;
-  }
+  // The valley floor: a broad shelf a few blocks above the sea, rolling gently.
+  let height = SEA_LEVEL + 5 + (swell - 0.5) * 7 + (rolling - 0.5) * 4 + (detail - 0.5) * 1.4;
+
+  // The ridge lifts the far ground, so the horizon has a silhouette.
+  height += mountain * 26;
+
+  // Sea only far out, so the valley floor and the village stay dry.
+  height -= smoothstep(0.44, 0.3, basin) * smoothstep(120, 300, distance) * SEA_DIP;
 
   if (river > 0.002 && height > SEA_LEVEL - 4) {
     const carveGuard = 1 - smoothstep(42, 54, height);
