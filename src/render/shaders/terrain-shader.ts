@@ -6,6 +6,24 @@
  * - emissive bloom hook, water fog when submerged and four pack looks
  */
 
+import { hexToRgb, PALETTE, TINT_RAMP, type PaletteKey } from '../../art/palette';
+
+/** sRGB palette value as a linear GLSL colour, so the mix matches the texture. */
+function linearChannel(value: number): number {
+  const c = value / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+
+function tintVector(key: PaletteKey): string {
+  const { r, g, b } = hexToRgb(PALETTE[key]);
+  return `vec3(${linearChannel(r).toFixed(4)}, ${linearChannel(g).toFixed(4)}, ${linearChannel(b).toFixed(4)})`;
+}
+
+const TINT_DEEP = tintVector(TINT_RAMP[0]);
+const TINT_BASE = tintVector(TINT_RAMP[1]);
+const TINT_LIGHT = tintVector(TINT_RAMP[2]);
+const TINT_WARM = tintVector(TINT_RAMP[3]);
+
 export const TERRAIN_VERTEX_SHADER = /* glsl */ `
   attribute float aAo;
   attribute float aLight;
@@ -15,6 +33,7 @@ export const TERRAIN_VERTEX_SHADER = /* glsl */ `
   attribute float aSway;
   attribute float aRoughness;
   attribute float aSpecular;
+  attribute float aTile;
 
   uniform float uTime;
   uniform float uWind;
@@ -22,6 +41,8 @@ export const TERRAIN_VERTEX_SHADER = /* glsl */ `
   varying vec2 vUv;
   varying vec3 vNormal;
   varying vec3 vWorldPos;
+  varying float vTile;
+  varying float vWide;
   varying float vAo;
   varying float vLight;
   varying float vLayer;
@@ -31,9 +52,27 @@ export const TERRAIN_VERTEX_SHADER = /* glsl */ `
   varying float vSpecular;
   varying float vViewDepth;
 
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  float valueNoise(vec2 p) {
+    vec2 cell = floor(p);
+    vec2 frac = fract(p);
+    frac = frac * frac * (3.0 - 2.0 * frac);
+    float a = hash12(cell);
+    float b = hash12(cell + vec2(1.0, 0.0));
+    float c = hash12(cell + vec2(0.0, 1.0));
+    float d = hash12(cell + vec2(1.0, 1.0));
+    return mix(mix(a, b, frac.x), mix(c, d, frac.x), frac.y);
+  }
+
   void main() {
     vUv = uv;
     vNormal = normalize(mat3(modelMatrix) * normal);
+    vTile = aTile;
     vAo = aAo;
     vLight = aLight;
     vLayer = aLayer;
@@ -43,6 +82,11 @@ export const TERRAIN_VERTEX_SHADER = /* glsl */ `
     vSpecular = aSpecular;
 
     vec4 world = modelMatrix * vec4(position, 1.0);
+
+    // Slow tint field about thirty blocks wide. The per-block jitter travels in
+    // the aTile attribute, so one block always gets one value on every face.
+    vWide = valueNoise(world.xz * 0.029) * 0.62 + valueNoise(world.xz * 0.108) * 0.38;
+
     float sway = aSway * uWind;
     float phase = modelMatrix[3].x * 0.43 + modelMatrix[3].z * 0.61 + world.x * 0.19 + world.z * 0.23;
     world.x += sin(uTime * 1.55 + phase) * 0.07 * sway;
@@ -96,9 +140,17 @@ export const TERRAIN_FRAGMENT_SHADER = /* glsl */ `
   uniform float uShadowTexel;
   uniform float uShadowBias;
 
+  // Meadow tint ramp: the only colours come from src/art/palette.ts.
+  const vec3 TINT_DEEP = ${TINT_DEEP};
+  const vec3 TINT_BASE = ${TINT_BASE};
+  const vec3 TINT_LIGHT = ${TINT_LIGHT};
+  const vec3 TINT_WARM = ${TINT_WARM};
+
   varying vec2 vUv;
   varying vec3 vNormal;
   varying vec3 vWorldPos;
+  varying float vTile;
+  varying float vWide;
   varying float vAo;
   varying float vLight;
   varying float vLayer;
@@ -143,7 +195,20 @@ export const TERRAIN_FRAGMENT_SHADER = /* glsl */ `
     float column = mod(vLayer, uAtlasColumns);
     float row = floor(vLayer / uAtlasColumns);
     vec2 tileOrigin = vec2(column * uAtlasCell + uAtlasPad, row * uAtlasCell + uAtlasPad);
+
+    // Per-block orientation: quarter turns and a mirror, from the block hash.
+    float jitterBucket = floor(vTile / 32.0 + 0.001);
+    float rest = vTile - jitterBucket * 32.0;
+    float family = floor(rest / 8.0 + 0.001);
+    float flags = rest - family * 8.0;
+    float quarter = floor(flags + 0.001);
     vec2 local = fract(vUv);
+    if (quarter > 0.5) local = vec2(local.y, 1.0 - local.x);
+    if (quarter > 1.5) local = vec2(1.0 - local.x, 1.0 - local.y);
+    if (quarter > 2.5) local = vec2(1.0 - local.y, local.x);
+    if (flags > 3.5) local.x = 1.0 - local.x;
+    local = clamp(local, vec2(0.0), vec2(0.9995));
+
     vec2 texel = tileOrigin + local * (uAtlasTile - 1.0) + 0.5;
     vec2 atlasUv = texel / vec2(uAtlasWidth, uAtlasHeight);
 
@@ -151,12 +216,24 @@ export const TERRAIN_FRAGMENT_SHADER = /* glsl */ `
     if (sampleColor.a < 0.35) discard;
 
     vec3 albedo = sampleColor.rgb;
+
+    // Slow meadow patches. Family 1 is turf, 2 is foliage, 3 is earth and
+    // timber, so only the green surfaces take the full ramp.
+    float tint = clamp(vWide + (jitterBucket / 31.0 - 0.5) * 0.3, 0.0, 1.0);
+    float tintStrength = family < 0.5 ? 0.0 : (family < 1.5 ? 0.3 : (family < 2.5 ? 0.18 : 0.1));
+    vec3 tintColour = tint < 0.3333
+      ? mix(TINT_DEEP, TINT_BASE, tint * 3.0)
+      : (tint < 0.6667
+        ? mix(TINT_BASE, TINT_LIGHT, (tint - 0.3333) * 3.0)
+        : mix(TINT_LIGHT, TINT_WARM, (tint - 0.6667) * 3.0));
+    albedo = mix(albedo, tintColour, tintStrength);
+
     vec3 normal = normalize(vNormal);
     vec3 viewDir = normalize(cameraPosition - vWorldPos);
     float sky = clamp(vSky, 0.0, 1.0);
     float torch = clamp(vBlock, 0.0, 1.0);
     float glow = max(0.0, vLight - 1.0);
-    float ao = mix(0.52, 1.0, vAo);
+    float ao = mix(0.58, 1.0, vAo);
 
     float shadow = 1.0;
     if (uShadowStrength > 0.001 && uShadowCascadeCount > 0.5) {
@@ -172,7 +249,10 @@ export const TERRAIN_FRAGMENT_SHADER = /* glsl */ `
       shadow = mix(1.0, shadow, uShadowStrength);
     }
 
-    float ndl = max(dot(normal, uSunDir), 0.0);
+    // Softer per-face directional term: the dark side keeps a little light and
+    // the lit side is compressed, so wide flat faces read as one surface.
+    float ndlRaw = dot(normal, uSunDir);
+    float ndl = 0.14 + 0.86 * pow(max(ndlRaw, 0.0), 0.75);
     vec3 sun = uSunColor * ndl * shadow;
     float shadowFill = mix(0.68, 1.0, shadow);
     vec3 lit = albedo * (uAmbient * shadowFill + sun) * (0.3 + 0.8 * sky) * ao;
@@ -183,7 +263,7 @@ export const TERRAIN_FRAGMENT_SHADER = /* glsl */ `
     vec3 halfDir = normalize(uSunDir + viewDir);
     float specPower = mix(8.0, 96.0, 1.0 - clamp(vRoughness, 0.0, 1.0));
     float spec = pow(max(dot(normal, halfDir), 0.0), specPower) * clamp(vSpecular, 0.0, 1.0);
-    lit += uSunColor * spec * (1.2 + uPackStyle * 0.35) * shadow * step(0.01, ndl);
+    lit += uSunColor * spec * (1.2 + uPackStyle * 0.35) * shadow * step(0.01, ndlRaw);
 
     // Flat / vibrant flattens the sky term and lifts the warm key.
     if (uPackStyle > 1.5 && uPackStyle < 2.5) {
