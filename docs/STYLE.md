@@ -27,6 +27,11 @@ hand-built architecture. VOXELFALL copies that *feeling* with original art.
 - Default look: the Pixel Perfection Fidelity pack (CC BY 4.0), copied into the
   layout by `src/art/pack-atlas.ts` from `public/pack/pixel-perfection.png`.
   Cells the pack has no tile for (crystal, ember ore) keep the code-drawn pixels.
+- Grass tops and oak leaves are greyscale masks in the pack. The terrain
+  shader multiplies them by a biome colour from `src/art/biome-tint.ts`, the way
+  the pack's own game does, and the small wide tint ramp stays on top at 0.15.
+- Every variant is normalised to its family's mean brightness, so no block
+  stands out from its neighbours.
 - Alternative look: the Handcrafted atlas, painted in code from
   `src/art/palette.ts` by `src/art/atlas.ts`. Both atlases share the layout, so
   switching never rebuilds a chunk mesh.
@@ -43,8 +48,8 @@ hand-built architecture. VOXELFALL copies that *feeling* with original art.
 - Meadow turf takes a slow tint: the shader blends block albedo toward the
   `leafDeep` / `grass` / `grassBright` / `fern` ramp from `TINT_RAMP` with a
   field about thirty blocks wide, plus a small per-block jitter. Strengths are
-  deliberately low now that pack tiles carry their own colour: 0.18 grass,
-  0.13 foliage, 0.08 earth.
+  deliberately low now that pack tiles carry their own colour: 0.15 grass,
+  0.12 foliage, 0.08 earth.
 - Readable silhouettes beat detail. Use clusters, not noise on every pixel.
 - Alpha is allowed for cutout and water tiles (leaves, glass, flowers, water).
   The shader cuts alpha below 0.35; water is blended at about 0.8.

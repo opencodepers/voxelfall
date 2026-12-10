@@ -120,9 +120,12 @@ Original pack: <https://modrinth.com/resourcepack/pixel-perfection-fidelity>.
 VOXELFALL ships only the block tiles it uses, composited into its own 58-cell
 atlas (`public/pack/pixel-perfection.png`). Changes: tiles were cropped to 16x16,
 animated strips use their first frame, grass sides were composited with their
-grass overlay, wildflowers combine `short_grass` and `poppy`, and the tiles were
-re-packed into the VOXELFALL atlas layout. No Mojang or Minecraft jar content is
-included; every file here comes from that pack under CC BY 4.0.
+grass overlay, wildflowers combine `short_grass` and `poppy`, every variant was
+matched to its family's mean brightness, and the tiles were re-packed into the
+VOXELFALL atlas layout. Grass tops and oak leaves stay grey, as the pack ships
+them: the game colours them by biome at run time, the same way the pack's own
+game does. No Mojang or Minecraft jar content is included; every file here comes
+from that pack under CC BY 4.0.
 
 The **Handcrafted** option in Settings uses the code-drawn atlas in
 `src/art/atlas.ts` instead.
