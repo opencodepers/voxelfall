@@ -28,6 +28,10 @@ export class ShadowCascades {
   private config: QualityConfig | null = null;
   private mapSize = 0;
   private enabled = false;
+  /** What the last shadow render was drawn for. */
+  private readonly lastCenter = new THREE.Vector3(Number.POSITIVE_INFINITY, 0, 0);
+  private readonly lastSun = new THREE.Vector3(0, 1, 0);
+  private dirty = true;
   private readonly lightView = new THREE.Matrix4();
 
   constructor(
@@ -53,6 +57,11 @@ export class ShadowCascades {
 
   get mapSizeValue(): number {
     return this.mapSize;
+  }
+
+  /** Forces a shadow render next frame, for example when terrain changes. */
+  invalidate(): void {
+    this.dirty = true;
   }
 
   configure(config: QualityConfig): void {
@@ -86,6 +95,16 @@ export class ShadowCascades {
     if (!this.active) return;
     const config = this.config;
     if (!config) return;
+
+    // Reuse the last map while the view is unchanged: the sun has barely moved
+    // and the camera is still inside the same few blocks. A still view then
+    // costs one shadow render instead of one per frame.
+    const moved = this.lastCenter.distanceToSquared(camera.position) > 9;
+    const sunMoved = this.lastSun.dot(sunDirection) < 0.99985;
+    if (!this.dirty && !moved && !sunMoved) return;
+    this.dirty = false;
+    this.lastCenter.copy(camera.position);
+    this.lastSun.copy(sunDirection);
 
     const oldBackground = this.scene.background;
     const oldOverride = this.scene.overrideMaterial;
@@ -170,6 +189,7 @@ export class ShadowCascades {
       this.textures[index] = target.texture;
     }
     this.mapSize = size;
+    this.dirty = true;
   }
 
   private disposeTargets(): void {
