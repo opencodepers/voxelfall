@@ -75,6 +75,13 @@ export const PALETTE = {
   crystal: '#6fe3d2',
 } as const;
 
+/**
+ * Meadow tint ramp. The terrain shader blends block albedo toward these stops
+ * with a slow world noise, so a wide field has patches of darker, cooler and
+ * lighter, yellower turf. Palette keys only: no new colours.
+ */
+export const TINT_RAMP = ['leafDeep', 'grass', 'grassBright', 'fern'] as const satisfies readonly PaletteKey[];
+
 export type PaletteKey = keyof typeof PALETTE;
 
 export const PALETTE_KEYS = Object.keys(PALETTE) as readonly PaletteKey[];
