@@ -7,6 +7,12 @@
  * One 16x16 tile per atlas cell below, packed into
  * public/pack/pixel-perfection.png in this order.
  *
+ * The tiles are the pack's own pixels, unmodified. Colour work happens at
+ * load time in src/art/pack-tint.ts: grass tops and oak leaves stay grey here
+ * and take a biome colour in the shader, the grass side overlay and the
+ * wildflower grass take the meadow colour, and every variant is matched to
+ * its family's mean brightness.
+ *
  * grass-top <- grass_block_top
  * grass-top#1 <- grass_block_top1
  * grass-top#2 <- grass_block_top2

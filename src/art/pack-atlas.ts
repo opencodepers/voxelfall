@@ -24,6 +24,7 @@ import {
   tileOrigin,
 } from './atlas-layout';
 import { PACK_SHEET_COLUMNS, PACK_SHEET_FILE, PACK_TILE_SIZE, PACK_SHEET_KEYS } from './pack/manifest';
+import { preparePackTiles } from './pack-tint';
 import type { TextureKey, TextureTile } from '../contracts';
 
 /** Raw pixels of the pack sheet: a grid of TILE_SIZE tiles. */
@@ -38,31 +39,37 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 /**
- * Copy one 16x16 sheet tile into an atlas cell. Gutter pixels repeat the tile
- * edge, exactly like the handcrafted blit, so mip levels never pull a
- * neighbour into the cell.
+ * Copy one 16x16 tile into an atlas cell. Gutter pixels repeat the tile edge,
+ * exactly like the handcrafted blit, so mip levels never pull a neighbour into
+ * the cell.
  */
-function blitSheetTile(
-  image: Uint8Array,
-  sheet: PackSheet,
-  slot: number,
-  cellX: number,
-  cellY: number,
-): void {
-  const sourceX = (slot % PACK_SHEET_COLUMNS) * PACK_TILE_SIZE;
-  const sourceY = Math.floor(slot / PACK_SHEET_COLUMNS) * PACK_TILE_SIZE;
+function blitTile(image: Uint8Array, tile: Uint8Array, cellX: number, cellY: number): void {
   for (let y = -TILE_PADDING; y < TILE_SIZE + TILE_PADDING; y += 1) {
-    const sy = sourceY + clamp(y, 0, PACK_TILE_SIZE - 1);
+    const sy = clamp(y, 0, PACK_TILE_SIZE - 1);
     for (let x = -TILE_PADDING; x < TILE_SIZE + TILE_PADDING; x += 1) {
-      const sx = sourceX + clamp(x, 0, PACK_TILE_SIZE - 1);
-      const from = (sx + sy * sheet.width) * 4;
+      const sx = clamp(x, 0, PACK_TILE_SIZE - 1);
+      const from = (sx + sy * PACK_TILE_SIZE) * 4;
       const to = (cellX + TILE_PADDING + x + (cellY + TILE_PADDING + y) * ATLAS_WIDTH) * 4;
-      image[to] = sheet.data[from] ?? 0;
-      image[to + 1] = sheet.data[from + 1] ?? 0;
-      image[to + 2] = sheet.data[from + 2] ?? 0;
-      image[to + 3] = sheet.data[from + 3] ?? 255;
+      image[to] = tile[from] ?? 0;
+      image[to + 1] = tile[from + 1] ?? 0;
+      image[to + 2] = tile[from + 2] ?? 0;
+      image[to + 3] = tile[from + 3] ?? 255;
     }
   }
+}
+
+/** Cut the sheet into one 16x16 buffer per key, in sheet order. */
+function sheetTiles(sheet: PackSheet): { key: string; data: Uint8Array }[] {
+  return PACK_SHEET_KEYS.map((key, slot) => {
+    const sourceX = (slot % PACK_SHEET_COLUMNS) * PACK_TILE_SIZE;
+    const sourceY = Math.floor(slot / PACK_SHEET_COLUMNS) * PACK_TILE_SIZE;
+    const data = new Uint8Array(PACK_TILE_SIZE * PACK_TILE_SIZE * 4);
+    for (let y = 0; y < PACK_TILE_SIZE; y += 1) {
+      const from = ((sourceY + y) * sheet.width + sourceX) * 4;
+      data.set(sheet.data.subarray(from, from + PACK_TILE_SIZE * 4), y * PACK_TILE_SIZE * 4);
+    }
+    return { key, data };
+  });
 }
 
 /** Pack pixels over the handcrafted atlas. Same size, same keys, same mips. */
@@ -76,10 +83,13 @@ export function composePackAtlas(sheet: PackSheet, base: BuiltAtlas = buildAtlas
 
   const image = new Uint8Array(base.imageData);
   const slots = Math.floor(sheet.width / PACK_TILE_SIZE) * Math.floor(sheet.height / PACK_TILE_SIZE);
+  const prepared = preparePackTiles(sheetTiles(sheet));
   PACK_SHEET_KEYS.forEach((key, slot) => {
     if (slot >= slots) return;
+    const tile = prepared.get(key);
+    if (!tile) return;
     const origin = tileOrigin(tileIndex(key));
-    blitSheetTile(image, sheet, slot, origin.x, origin.y);
+    blitTile(image, tile, origin.x, origin.y);
   });
 
   const canvas = document.createElement('canvas');
