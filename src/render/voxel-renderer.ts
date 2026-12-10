@@ -44,6 +44,7 @@ import { TERRAIN_FRAGMENT_SHADER, TERRAIN_VERTEX_SHADER } from './shaders/terrai
 import { WATER_FRAGMENT_SHADER, WATER_VERTEX_SHADER } from './shaders/water-shader';
 import { ShadowCascades } from './shadows';
 import { qualityConfig, type QualityConfig } from './quality';
+import { mergeRegion, regionKey, regionOrigin, type RegionChunk } from './region-batcher';
 import { resolveShaderPack, type ShaderPackDefinition } from './shader-packs';
 
 interface AtlasMipLike {
@@ -52,9 +53,17 @@ interface AtlasMipLike {
   readonly height: number;
 }
 
+/** The mesh data of one chunk, kept so its region can be merged again. */
 interface StoredChunk {
   readonly handle: ChunkHandle;
-  readonly mesh: THREE.Mesh;
+  readonly mesh: ChunkMesh;
+  readonly cx: number;
+  readonly cz: number;
+}
+
+/** One merged draw for the opaque layer and one for the water layer. */
+interface StoredRegion {
+  readonly opaque: THREE.Mesh | null;
   readonly water: THREE.Mesh | null;
 }
 
@@ -68,6 +77,8 @@ export class VoxelRenderer implements Renderer {
   private readonly camera = new THREE.PerspectiveCamera(70, 1, 0.09, 420);
   private readonly chunkRoot = new THREE.Group();
   private readonly chunks = new Map<string, StoredChunk>();
+  private readonly regions = new Map<string, StoredRegion>();
+  private readonly dirtyRegions = new Set<string>();
   private readonly mobRoot = new THREE.Group();
   private readonly mobViews = new Map<number, { kind: MobRenderState['kind']; group: THREE.Group }>();
   private readonly entityRoot = new THREE.Group();
@@ -163,7 +174,7 @@ export class VoxelRenderer implements Renderer {
     return {
       fps: this.fps,
       frameMs: this.fps > 0 ? 1000 / this.fps : 0,
-      drawCalls: this.chunks.size * 2 + (this.config.godrays ? 4 : 3),
+      drawCalls: this.regions.size * 2 + (this.config.godrays ? 4 : 3),
       triangles: this.triangleSum + this.waterTriangleSum,
       chunksVisible: this.chunks.size,
     };
@@ -238,6 +249,7 @@ export class VoxelRenderer implements Renderer {
     if (!material || !previous) return;
     const texture = this.createAtlasTexture();
     this.atlasTexture = texture;
+
     const uniforms = material.uniforms;
     const assign = (name: string, value: unknown): void => {
       const entry = uniforms[name];
@@ -281,6 +293,7 @@ export class VoxelRenderer implements Renderer {
     this.setUnderwater(Boolean(frame.underwater));
 
     if (this.sky) this.sky.position.copy(this.camera.position);
+    this.flushRegions();
     this.updatePetals(frame.dt, Boolean(frame.cherryBlossom));
     this.updateWaterOrder();
     this.updateGodRays();
@@ -434,12 +447,68 @@ export class VoxelRenderer implements Renderer {
     }
   }
 
+  /**
+   * Keeps the chunk data and marks its region for a merge. No mesh goes into
+   * the scene here: the region holds one merged buffer for the whole 4x4 group
+   * of chunks, so the draw call count follows regions instead of chunks.
+   */
   uploadChunk(mesh: ChunkMesh): ChunkHandle {
-    const material = this.material;
-    if (!material) throw new Error('Renderer is not initialized.');
+    if (!this.material) throw new Error('Renderer is not initialized.');
+    const id = chunkKey(mesh.cx, mesh.cy, mesh.cz);
+    const existing = this.chunks.get(id);
+    if (existing) this.removeChunk(existing.handle);
 
+    const waterTriangles = mesh.water?.triangleCount ?? 0;
+    const handle: ChunkHandle = {
+      id,
+      position: {
+        x: mesh.cx * CHUNK_SIZE,
+        y: mesh.cy * CHUNK_SIZE,
+        z: mesh.cz * CHUNK_SIZE,
+      },
+      triangleCount: mesh.triangleCount + waterTriangles,
+    };
+    this.chunks.set(id, { handle, mesh, cx: mesh.cx, cz: mesh.cz });
+    this.triangleSum += mesh.triangleCount;
+    this.waterTriangleSum += waterTriangles;
+    this.dirtyRegions.add(regionKey(mesh.cx, mesh.cz));
+    return handle;
+  }
+
+  removeChunk(handle: ChunkHandle): void {
+    const stored = this.chunks.get(handle.id);
+    if (!stored) return;
+    this.triangleSum -= stored.mesh.triangleCount;
+    this.waterTriangleSum -= stored.mesh.water?.triangleCount ?? 0;
+    this.chunks.delete(handle.id);
+    this.dirtyRegions.add(regionKey(stored.cx, stored.cz));
+  }
+
+  clearChunks(): void {
+    this.chunks.clear();
+    this.triangleSum = 0;
+    this.waterTriangleSum = 0;
+    for (const region of this.regions.values()) {
+      if (region.opaque) {
+        this.chunkRoot.remove(region.opaque);
+        region.opaque.geometry.dispose();
+      }
+      if (region.water) {
+        this.chunkRoot.remove(region.water);
+        region.water.geometry.dispose();
+      }
+    }
+    this.regions.clear();
+    this.dirtyRegions.clear();
+  }
+
+  /** One geometry for a chunk's opaque layer, already moved to world height. */
+  private buildChunkGeometry(mesh: ChunkMesh): THREE.BufferGeometry {
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(mesh.positions, 3));
+    // The chunk data is kept for the next rebuild, so the position array is
+    // copied before it is moved. Translating it in place would walk the ground
+    // away a little on every rebuild.
+    geometry.setAttribute('position', new THREE.BufferAttribute(mesh.positions.slice(), 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(mesh.normals, 3));
     geometry.setAttribute('uv', new THREE.BufferAttribute(mesh.uvs, 2));
     geometry.setAttribute('aAo', new THREE.BufferAttribute(mesh.ao, 1));
@@ -458,70 +527,91 @@ export class VoxelRenderer implements Renderer {
     geometry.setAttribute('aRoughness', new THREE.BufferAttribute(roughness, 1));
     geometry.setAttribute('aSpecular', new THREE.BufferAttribute(specular, 1));
     geometry.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
-
-    const centerX = (mesh.bounds.min.x + mesh.bounds.max.x) * 0.5;
-    const centerY = (mesh.bounds.min.y + mesh.bounds.max.y) * 0.5;
-    const centerZ = (mesh.bounds.min.z + mesh.bounds.max.z) * 0.5;
-    const radius = Math.hypot(
-      mesh.bounds.max.x - mesh.bounds.min.x,
-      mesh.bounds.max.y - mesh.bounds.min.y,
-      mesh.bounds.max.z - mesh.bounds.min.z,
-    ) * 0.5;
-    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(centerX, centerY, centerZ), Math.max(radius, 0.5));
-
-    const object = new THREE.Mesh(geometry, material);
-    object.position.set(mesh.cx * CHUNK_SIZE, mesh.cy * CHUNK_SIZE, mesh.cz * CHUNK_SIZE);
-    object.matrixAutoUpdate = false;
-    object.updateMatrix();
-    object.name = `chunk:${mesh.cx},${mesh.cy},${mesh.cz}`;
-    object.layers.enable(1);
-    this.chunkRoot.add(object);
-
-    const waterObject = mesh.water ? this.createWaterObject(mesh.cx, mesh.cy, mesh.cz, mesh.water) : null;
-
-    const id = chunkKey(mesh.cx, mesh.cy, mesh.cz);
-    const waterTriangles = mesh.water?.triangleCount ?? 0;
-    const handle: ChunkHandle = {
-      id,
-      position: {
-        x: mesh.cx * CHUNK_SIZE,
-        y: mesh.cy * CHUNK_SIZE,
-        z: mesh.cz * CHUNK_SIZE,
-      },
-      triangleCount: mesh.triangleCount + waterTriangles,
-    };
-    this.chunks.set(id, { handle, mesh: object, water: waterObject });
-    this.triangleSum += mesh.triangleCount;
-    this.waterTriangleSum += waterTriangles;
-    return handle;
+    // The region sits at y = 0, so the chunk's own height is baked in here.
+    geometry.translate(0, mesh.cy * CHUNK_SIZE, 0);
+    return geometry;
   }
 
-  removeChunk(handle: ChunkHandle): void {
-    const stored = this.chunks.get(handle.id);
-    if (!stored) return;
-    this.chunkRoot.remove(stored.mesh);
-    stored.mesh.geometry.dispose();
-    if (stored.water) {
-      this.chunkRoot.remove(stored.water);
-      stored.water.geometry.dispose();
-    }
-    this.triangleSum -= stored.mesh.geometry.index ? Math.round((stored.mesh.geometry.index.count ?? 0) / 3) : 0;
-    this.waterTriangleSum -= stored.water?.geometry.index ? Math.round((stored.water.geometry.index.count ?? 0) / 3) : 0;
-    this.chunks.delete(handle.id);
-  }
+  /**
+   * Rebuilds the regions that changed since the last frame. Every chunk of a
+   * dirty region is turned into a geometry, merged with its neighbours, and
+   * drawn as one mesh. Three culls each region on its own bounds.
+   */
+  private flushRegions(): void {
+    if (this.dirtyRegions.size === 0) return;
+    const material = this.material;
+    const waterMaterial = this.waterMaterial;
 
-  clearChunks(): void {
-    for (const stored of this.chunks.values()) {
-      this.chunkRoot.remove(stored.mesh);
-      stored.mesh.geometry.dispose();
-      if (stored.water) {
-        this.chunkRoot.remove(stored.water);
-        stored.water.geometry.dispose();
+    for (const key of this.dirtyRegions) {
+      const previous = this.regions.get(key);
+      if (previous) {
+        if (previous.opaque) {
+          this.chunkRoot.remove(previous.opaque);
+          previous.opaque.geometry.dispose();
+        }
+        if (previous.water) {
+          this.chunkRoot.remove(previous.water);
+          previous.water.geometry.dispose();
+        }
+        this.regions.delete(key);
       }
+
+      const opaqueEntries: RegionChunk[] = [];
+      const waterEntries: RegionChunk[] = [];
+      let originX = 0;
+      let originZ = 0;
+      for (const stored of this.chunks.values()) {
+        if (regionKey(stored.cx, stored.cz) !== key) continue;
+        const origin = regionOrigin(stored.cx, stored.cz);
+        originX = origin.chunkX * CHUNK_SIZE;
+        originZ = origin.chunkZ * CHUNK_SIZE;
+        if (stored.mesh.triangleCount > 0) {
+          opaqueEntries.push({
+            cx: stored.cx,
+            cz: stored.cz,
+            geometry: this.buildChunkGeometry(stored.mesh),
+          });
+        }
+        if (stored.mesh.water) {
+          waterEntries.push({
+            cx: stored.cx,
+            cz: stored.cz,
+            geometry: this.buildWaterGeometry(stored.mesh.cy, stored.mesh.water),
+          });
+        }
+      }
+
+      let opaqueMesh: THREE.Mesh | null = null;
+      if (material && opaqueEntries.length > 0) {
+        const geometry = mergeRegion(opaqueEntries, 'opaque');
+        if (geometry) {
+          opaqueMesh = new THREE.Mesh(geometry, material);
+          opaqueMesh.position.set(originX, 0, originZ);
+          opaqueMesh.matrixAutoUpdate = false;
+          opaqueMesh.updateMatrix();
+          opaqueMesh.name = `region:${key}`;
+          opaqueMesh.layers.enable(1);
+          this.chunkRoot.add(opaqueMesh);
+        }
+      }
+
+      let waterMesh: THREE.Mesh | null = null;
+      if (waterMaterial && waterEntries.length > 0) {
+        const geometry = mergeRegion(waterEntries, 'water');
+        if (geometry) {
+          waterMesh = new THREE.Mesh(geometry, waterMaterial);
+          waterMesh.position.set(originX, 0, originZ);
+          waterMesh.matrixAutoUpdate = false;
+          waterMesh.updateMatrix();
+          waterMesh.name = `region-water:${key}`;
+          waterMesh.renderOrder = 1;
+          this.chunkRoot.add(waterMesh);
+        }
+      }
+
+      if (opaqueMesh || waterMesh) this.regions.set(key, { opaque: opaqueMesh, water: waterMesh });
     }
-    this.chunks.clear();
-    this.triangleSum = 0;
-    this.waterTriangleSum = 0;
+    this.dirtyRegions.clear();
   }
 
   dispose(): void {
@@ -708,10 +798,10 @@ export class VoxelRenderer implements Renderer {
     });
   }
 
-  private createWaterObject(cx: number, cy: number, cz: number, water: ChunkMeshWater): THREE.Mesh | null {
-    if (!this.waterMaterial) return null;
+  private buildWaterGeometry(cy: number, water: ChunkMeshWater): THREE.BufferGeometry {
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(water.positions, 3));
+    // Copied for the same reason as the opaque layer: the merge moves it.
+    geometry.setAttribute('position', new THREE.BufferAttribute(water.positions.slice(), 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(water.normals, 3));
     geometry.setAttribute('uv', new THREE.BufferAttribute(water.uvs, 2));
     geometry.setAttribute('aSky', new THREE.BufferAttribute(water.skyLight, 1));
@@ -732,14 +822,9 @@ export class VoxelRenderer implements Renderer {
       ) * 0.5,
     );
     geometry.boundingSphere = new THREE.Sphere(center, radius);
-    const object = new THREE.Mesh(geometry, this.waterMaterial);
-    object.position.set(cx * CHUNK_SIZE, cy * CHUNK_SIZE, cz * CHUNK_SIZE);
-    object.matrixAutoUpdate = false;
-    object.updateMatrix();
-    object.name = `water:${cx},${cy},${cz}`;
-    object.renderOrder = 1;
-    this.chunkRoot.add(object);
-    return object;
+    // The region sits at y = 0, so the chunk's own height is baked in here.
+    geometry.translate(0, cy * CHUNK_SIZE, 0);
+    return geometry;
   }
 
   private createSky(): void {
@@ -1205,10 +1290,10 @@ export class VoxelRenderer implements Renderer {
   }
 
   private updateWaterOrder(): void {
-    for (const stored of this.chunks.values()) {
-      if (!stored.water) continue;
-      const distance = this.camera.position.distanceTo(stored.water.position);
-      stored.water.renderOrder = 900 - Math.min(850, Math.round(distance));
+    for (const region of this.regions.values()) {
+      if (!region.water) continue;
+      const distance = this.camera.position.distanceTo(region.water.position);
+      region.water.renderOrder = 900 - Math.min(850, Math.round(distance));
     }
   }
 
