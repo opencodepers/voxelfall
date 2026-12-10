@@ -1,14 +1,77 @@
 /**
- * Frame HUD layer: the menu camera and the HUD refresh.
+ * Frame HUD layer: the menu camera, the HUD refresh and the F3 readout.
  *
  * Part of the frame chain: the loop in `frame-loop.ts` extends this.
  */
 
-import type { CameraFrame } from '../contracts';
+import type { CameraFrame, QualityPreset } from '../contracts';
+import { qualityConfig } from '../render/quality';
+import { drawPerfOverlay, perfOverlaySize, type PerfOverlayData } from '../ui/perf-overlay';
+import { AutoQuality } from './auto-quality';
 import { START_TIME_OF_DAY } from './app-core';
 import { AppShell } from './app-shell';
 
 export abstract class FrameHud extends AppShell {
+  /** Adaptive quality: one step up or down at a time, never faster than 2 s. */
+  protected readonly autoQuality = new AutoQuality(this.renderer.quality);
+  /** F3 readout, off by default and only shown in a debug build. */
+  protected debugOverlay = false;
+  private overlayCanvas: HTMLCanvasElement | null = null;
+  private overlayContext: CanvasRenderingContext2D | null = null;
+
+  /** Toggles the F3 readout. Does nothing unless the debug flag is on. */
+  protected toggleDebugOverlay(): void {
+    if (!this.debugOverlay && !this.debugEnabled()) {
+      this.hud?.showNotice('Debug overlay needs ?debug=1');
+      return;
+    }
+    this.debugOverlay = !this.debugOverlay;
+    if (this.debugOverlay && !this.overlayCanvas) {
+      const size = perfOverlaySize(1);
+      const canvas = document.createElement('canvas');
+      canvas.width = size.width;
+      canvas.height = size.height;
+      canvas.style.cssText = `position:fixed;left:10px;top:10px;width:${size.width}px;height:${size.height}px;pointer-events:none;z-index:40`;
+      this.uiRoot.append(canvas);
+      this.overlayCanvas = canvas;
+      this.overlayContext = canvas.getContext('2d');
+    }
+    if (this.overlayCanvas) this.overlayCanvas.style.display = this.debugOverlay ? 'block' : 'none';
+  }
+
+  private debugEnabled(): boolean {
+    return new URLSearchParams(window.location.search).has('debug');
+  }
+
+  /** Applies an adaptive step through the same path the settings panel uses. */
+  protected applyAutoQuality(preset: QualityPreset): void {
+    this.renderer.setQualityPreset(preset);
+    const config = qualityConfig(preset);
+    this.state.settings.quality = preset;
+    this.state.settings.renderDistance = config.viewDistance;
+    this.state.settings.ssao = config.ssao;
+    this.renderer.setSSAO(config.ssao);
+    this.manager?.setRenderDistance(config.viewDistance);
+    this.hud?.showNotice(`Quality: ${config.label}`);
+    this.persistSettings();
+  }
+
+  private updatePerfOverlay(): void {
+    const context = this.overlayContext;
+    if (!this.debugOverlay || !context) return;
+    const info = this.renderer.info;
+    const data: PerfOverlayData = {
+      averageMs: this.autoQuality.average(),
+      low1PercentMs: this.autoQuality.low1Percent(),
+      drawCalls: info.drawCalls,
+      triangles: info.triangles,
+      chunks: info.chunksVisible,
+      preset: this.autoQuality.preset(),
+      frames: this.autoQuality.history(),
+    };
+    drawPerfOverlay(context, data, 1);
+  }
+
   protected updateHud(force = false): void {
     if (!this.hud || !this.player) return;
     const info = this.renderer.info;
@@ -42,6 +105,7 @@ export abstract class FrameHud extends AppShell {
     this.state.inventory = this.inventoryModel.toState();
     this.state.health = this.health;
     this.state.maxHealth = this.maxHealth;
+    this.updatePerfOverlay();
   }
 
   protected menuFrame(dt: number): void {

@@ -20,6 +20,9 @@ export abstract class FrameLoop extends FrameHud {
     this.lastFrame = now;
     this.elapsed += dt;
 
+    const step = this.autoQuality.frame(dt * 1000, now);
+    if (step) this.applyAutoQuality(step);
+
     if (this.player && this.interaction) {
       this.playFrame(dt);
     } else {
