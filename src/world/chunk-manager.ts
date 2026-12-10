@@ -18,6 +18,7 @@ import {
   type QualityPreset,
   type Renderer,
 } from '../contracts';
+import { BlockIds } from './blocks';
 import { ChunkWorkerPool } from '../workers/chunk-worker-pool';
 
 interface ChunkRecord {
@@ -193,12 +194,27 @@ export class ChunkManager {
     return true;
   }
 
-  /** Clears a small area above the surface so the player never spawns inside a tree. */
+  /**
+   * Clears a small area above the surface so the player never spawns inside a
+   * tree. Wood and leaves are kept: removing only part of a tree would leave
+   * the rest of its canopy hanging in the air.
+   */
   clearSpawnArea(worldX: number, worldZ: number, surfaceY: number, radius = 2, height = 4): void {
+    const keep = new Set<number>([
+      BlockIds.timber,
+      BlockIds.cherrylog,
+      BlockIds.canopy,
+      BlockIds.cherryleaves,
+      BlockIds.cactus,
+    ]);
     for (let dx = -radius; dx <= radius; dx += 1) {
       for (let dz = -radius; dz <= radius; dz += 1) {
         for (let dy = 1; dy <= height; dy += 1) {
-          this.setBlock(Math.floor(worldX + dx), surfaceY + dy, Math.floor(worldZ + dz), 0, false);
+          const x = Math.floor(worldX + dx);
+          const y = surfaceY + dy;
+          const z = Math.floor(worldZ + dz);
+          if (keep.has(this.getBlock(x, y, z))) continue;
+          this.setBlock(x, y, z, 0, false);
         }
       }
     }
@@ -340,7 +356,8 @@ export class ChunkManager {
       const x = Number(parts[0]);
       const y = Number(parts[1]);
       const z = Number(parts[2]);
-      if (x < minX || x >= minX + CHUNK_SIZE || z < minZ || z >= minZ + CHUNK_SIZE) continue;
+      if (x < minX || x >= minX + CHUNK_SIZE) continue;
+      if (z < minZ || z >= minZ + CHUNK_SIZE) continue;
       if (y < 1 || y >= CHUNK_HEIGHT) continue;
       const index = chunkIndex(x - minX, y, z - minZ);
       record.data.blocks[index] = blockId;
