@@ -528,17 +528,20 @@ function buildWatchtower(chunk: ChunkData, site: StructureSite, query: Structure
   clear(chunk, site.x, base + 2, site.z + 3);
   put(chunk, site.x + 3, base + 5, site.z, BlockIds.glass);
   put(chunk, site.x - 3, base + 5, site.z, BlockIds.glass);
-  // Battlement and beacon.
-  for (let dx = -4; dx <= 4; dx += 2) {
-    put(chunk, site.x + dx, base + 11, site.z - 4, BlockIds.stone);
-    put(chunk, site.x + dx, base + 11, site.z + 4, BlockIds.stone);
+  // Battlement and beacon. The merlons sit on the wall top, not one block
+  // outside it, so no crenellation hangs over the drop.
+  for (let dx = -3; dx <= 3; dx += 2) {
+    put(chunk, site.x + dx, base + 11, site.z - 3, BlockIds.stone);
+    put(chunk, site.x + dx, base + 11, site.z + 3, BlockIds.stone);
   }
-  for (let dz = -4; dz <= 4; dz += 2) {
-    put(chunk, site.x - 4, base + 11, site.z + dz, BlockIds.stone);
-    put(chunk, site.x + 4, base + 11, site.z + dz, BlockIds.stone);
+  for (let dz = -3; dz <= 3; dz += 2) {
+    put(chunk, site.x - 3, base + 11, site.z + dz, BlockIds.stone);
+    put(chunk, site.x + 3, base + 11, site.z + dz, BlockIds.stone);
   }
-  put(chunk, site.x, base + 11, site.z, BlockIds.glowshard);
-  put(chunk, site.x, base + 12, site.z, BlockIds.torch);
+  // Beacon stands on a corner merlon: the roof is hollow, so a beacon in the
+  // middle would hang over nothing.
+  put(chunk, site.x - 3, base + 12, site.z - 3, BlockIds.glowshard);
+  put(chunk, site.x - 3, base + 13, site.z - 3, BlockIds.torch);
 }
 
 function buildShrine(chunk: ChunkData, site: StructureSite, query: StructureTerrainQuery): void {
@@ -766,7 +769,50 @@ export function siteCoversPoint(
   return false;
 }
 
+/**
+ * True when a block has something to hold it: solid ground under it, or a
+ * block beside it on the same level. This is the same rule the world checker
+ * uses, so the two always agree.
+ */
+function isHeld(chunk: ChunkData, x: number, y: number, z: number): boolean {
+  if (getBlockOrAir(chunk, x, y - 1, z) !== BlockIds.air) return true;
+  return (
+    getBlockOrAir(chunk, x + 1, y, z) !== BlockIds.air ||
+    getBlockOrAir(chunk, x - 1, y, z) !== BlockIds.air ||
+    getBlockOrAir(chunk, x, y, z + 1) !== BlockIds.air ||
+    getBlockOrAir(chunk, x, y, z - 1) !== BlockIds.air
+  );
+}
+
+/**
+ * Drops loose structure blocks: anything with nothing under it and nothing
+ * beside it. Two blocks in from the chunk edge, so a neighbour chunk's half of
+ * a wall is never mistaken for empty air. Repeated until nothing changes, so a
+ * chain of loose blocks all falls away together.
+ */
+function dropUnsupported(chunk: ChunkData): void {
+  const minX = chunk.cx * CHUNK_SIZE + 2;
+  const maxX = chunk.cx * CHUNK_SIZE + CHUNK_SIZE - 3;
+  const minZ = chunk.cz * CHUNK_SIZE + 2;
+  const maxZ = chunk.cz * CHUNK_SIZE + CHUNK_SIZE - 3;
+  for (let pass = 0; pass < 8; pass += 1) {
+    let removed = 0;
+    for (let y = 1; y < CHUNK_HEIGHT - 1; y += 1) {
+      for (let z = minZ; z <= maxZ; z += 1) {
+        for (let x = minX; x <= maxX; x += 1) {
+          if (getBlockOrAir(chunk, x, y, z) === BlockIds.air) continue;
+          if (isHeld(chunk, x, y, z)) continue;
+          put(chunk, x, y, z, BlockIds.air);
+          removed += 1;
+        }
+      }
+    }
+    if (removed === 0) break;
+  }
+}
+
 /** Write every structure that intersects this chunk. Called before trees. */
 export function writeStructures(chunk: ChunkData, seed: number, query: StructureTerrainQuery): void {
   for (const site of collectChunkSites(chunk, seed, query)) buildSite(chunk, site, query);
+  dropUnsupported(chunk);
 }
