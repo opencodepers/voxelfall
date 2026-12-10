@@ -23,7 +23,7 @@ import type { ChunkManager } from '../world/chunk-manager';
 import type { Biome, SpawnPoint } from '../world/worldgen';
 import type { VoxelApp } from './voxel-app';
 
-/** One frame of renderer counters, read from Three's own info block. */
+/** One frame of renderer counters, read from the patched GL entry points. */
 export interface FrameStats {
   /** Chunk meshes with a live handle. */
   chunks: number;
@@ -119,9 +119,12 @@ export function installDebugHook(app: VoxelApp): void {
       WebGL2RenderingContext?: { prototype: { [key: string]: unknown } };
     }
   ).WebGL2RenderingContext?.prototype;
-  patch(context, 'drawElements', (_first, count) => count / 3);
+  // drawElements(mode, count, type, offset): the count is the second argument.
+  // The third is the index type (5123 / 5125), which is not a triangle count.
+  patch(context, 'drawElements', (count) => count / 3);
+  patch(context, 'drawElementsInstanced', (count) => count / 3);
+  // drawArrays(mode, first, count): here the count is the third argument.
   patch(context, 'drawArrays', (_first, count) => count / 3);
-  patch(context, 'drawElementsInstanced', (_first, count) => count / 3);
   patch(context, 'drawArraysInstanced', (_first, count) => count / 3);
   counting = true;
 
