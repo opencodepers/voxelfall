@@ -34,6 +34,7 @@ import {
   type RendererInfo,
   type RendererInitOptions,
   type ShaderPackId,
+  type TextureAtlasSource,
 } from '../contracts';
 import { animateMobModel, createMobModel, disposeMobModel } from './mob-models';
 import { GodRaysShader, GradeShader } from './shaders/grade-shader';
@@ -44,6 +45,12 @@ import { WATER_FRAGMENT_SHADER, WATER_VERTEX_SHADER } from './shaders/water-shad
 import { ShadowCascades } from './shadows';
 import { qualityConfig, type QualityConfig } from './quality';
 import { resolveShaderPack, type ShaderPackDefinition } from './shader-packs';
+
+interface AtlasMipLike {
+  readonly data: Uint8Array;
+  readonly width: number;
+  readonly height: number;
+}
 
 interface StoredChunk {
   readonly handle: ChunkHandle;
@@ -72,6 +79,8 @@ export class VoxelRenderer implements Renderer {
   private material: THREE.ShaderMaterial | null = null;
   private waterMaterial: THREE.ShaderMaterial | null = null;
   private atlasTexture: THREE.DataTexture | null = null;
+  /** Atlas in use. Swapped by the texture pack picker without a remesh. */
+  private atlasSource: (TextureAtlasSource & { mipmaps?: readonly AtlasMipLike[] }) | null = null;
   private emptyShadowTexture: THREE.DataTexture | null = null;
 
   private composer: EffectComposer | null = null;
@@ -196,7 +205,7 @@ export class VoxelRenderer implements Renderer {
     this.antialiasMode = 'fxaa';
 
     const underwaterRgb = hexToRgb(PALETTE.waterDeep);
-    this.underwaterGradeColor.setRGB(underwaterRgb.r / 255, underwaterRgb.g / 255, underwaterRgb.b / 255);
+    this.underwaterGradeColor.setRGB(underwaterRgb.r / 255, underwaterGgb.g / 255, underwaterRgb.b / 255);
     this.atlasTexture = this.createAtlasTexture();
     this.emptyShadowTexture = this.createEmptyShadowTexture();
     this.material = this.createTerrainMaterial(this.atlasTexture);
@@ -215,6 +224,34 @@ export class VoxelRenderer implements Renderer {
     this.camera.updateProjectionMatrix();
     this.resize(this.width, this.height, options.pixelRatio);
     this.updateEnvironment(0.7, 0);
+  }
+
+  /**
+   * Swap the block atlas, for the texture pack picker. Every atlas carries the
+   * same 58 cells in the same order, so chunk meshes keep their tile indices
+   * and nothing needs a remesh.
+   */
+  setAtlas(source: TextureAtlasSource & { mipmaps?: readonly AtlasMipLike[] }): void {
+    this.atlasSource = source;
+    const material = this.material;
+    const previous = this.atlasTexture;
+    if (!material || !previous) return;
+    const texture = this.createAtlasTexture();
+    this.atlasTexture = texture;
+    const uniforms = material.uniforms;
+    const assign = (name: string, value: unknown): void => {
+      const entry = uniforms[name];
+      if (entry) entry.value = value;
+    };
+    assign('uAtlas', texture);
+    assign('uAtlasWidth', source.width);
+    assign('uAtlasHeight', source.height);
+    assign('uAtlasCell', source.tileSize + source.padding * 2);
+    assign('uAtlasPad', source.padding);
+    assign('uAtlasTile', source.tileSize);
+    assign('uAtlasColumns', source.columns);
+    material.needsUpdate = true;
+    previous.dispose();
   }
 
   resize(width: number, height: number, pixelRatio?: number): void {
@@ -542,7 +579,7 @@ export class VoxelRenderer implements Renderer {
   // -------------------------------------------------------------------------
 
   private createAtlasTexture(): THREE.DataTexture {
-    const { atlas } = this.deps;
+    const atlas = this.atlasSource ?? this.deps.atlas;
     const texture = new THREE.DataTexture(
       atlas.imageData,
       atlas.width,
@@ -583,7 +620,7 @@ export class VoxelRenderer implements Renderer {
   }
 
   private createTerrainMaterial(atlasTexture: THREE.DataTexture): THREE.ShaderMaterial {
-    const { atlas } = this.deps;
+    const atlas = this.atlasSource ?? this.deps.atlas;
     return new THREE.ShaderMaterial({
       name: 'terrain',
       uniforms: {
