@@ -21,7 +21,7 @@ import {
   type MeshBounds,
   type Vec3,
 } from '../contracts';
-import { tileIndex } from '../art/atlas-layout';
+import { hashBlock, tileOrientation, tintFamily, variantTileIndex } from '../art/atlas-layout';
 import { computeChunkLight } from './light';
 
 type Lookup = readonly (BlockDefinition | undefined)[];
@@ -75,7 +75,7 @@ const FACES: readonly FaceSpec[] = [
       [1, 0],
       [0, 0],
     ],
-    faceLight: 0.96,
+    faceLight: 0.97,
   },
   {
     name: 'north',
@@ -93,7 +93,7 @@ const FACES: readonly FaceSpec[] = [
       [1, 0],
       [0, 0],
     ],
-    faceLight: 0.9,
+    faceLight: 0.94,
   },
   {
     name: 'south',
@@ -111,7 +111,7 @@ const FACES: readonly FaceSpec[] = [
       [1, 0],
       [0, 0],
     ],
-    faceLight: 0.8,
+    faceLight: 0.9,
   },
   {
     name: 'up',
@@ -147,7 +147,7 @@ const FACES: readonly FaceSpec[] = [
       [1, 1],
       [0, 1],
     ],
-    faceLight: 0.62,
+    faceLight: 0.78,
   },
 ];
 
@@ -250,17 +250,39 @@ interface MaskCell {
   readonly sky: readonly number[];
   readonly block: readonly number[];
   readonly faceLight: number;
+  readonly tile: number;
   readonly key: string;
   readonly sway: number;
   readonly roughness: number;
   readonly specular: number;
 }
 
+/**
+ * Chunk mesh with one extra optional buffer: the per-vertex tile style.
+ * Packed as orientation (0..7) + tint family (0..3) * 8 + jitter bucket * 32.
+ */
+export interface StyledChunkMesh extends ChunkMesh {
+  readonly tiles?: Float32Array;
+}
+
+/** Style code for one block face, from a hash of its world position. */
+function tileCode(
+  worldX: number,
+  worldY: number,
+  worldZ: number,
+  texture: string,
+  allowTurns: boolean,
+): number {
+  const orientation = tileOrientation(hashBlock(worldX, worldY, worldZ, 53), allowTurns);
+  const jitter = Math.min(31, Math.floor(hashBlock(worldX, worldY, worldZ, 89) * 32));
+  return orientation + tintFamily(texture) * 8 + jitter * 32;
+}
+
 export function meshChunk(
   chunk: ChunkData,
   registry: BlockRegistry,
   neighbours: ChunkNeighbours = {},
-): ChunkMesh {
+): StyledChunkMesh {
   if (!chunk.skyLight || !chunk.blockLight) computeChunkLight(chunk, registry, neighbours);
   const lookup = buildLookup(registry);
   const positions: number[] = [];
@@ -271,6 +293,7 @@ export function meshChunk(
   const skyValues: number[] = [];
   const blockValues: number[] = [];
   const swayValues: number[] = [];
+  const tileValues: number[] = [];
   const roughValues: number[] = [];
   const specValues: number[] = [];
   const layers: number[] = [];
@@ -308,6 +331,7 @@ export function meshChunk(
     sway: number,
     roughness: number,
     specular: number,
+    tile: number,
   ): void => {
     positions.push(px, py, pz);
     normals.push(nx, ny, nz);
@@ -319,6 +343,7 @@ export function meshChunk(
     swayValues.push(sway);
     roughValues.push(roughness);
     specValues.push(specular);
+    tileValues.push(tile);
     layers.push(layer);
     vertexCount += 1;
     min.x = Math.min(min.x, px);
@@ -337,24 +362,40 @@ export function meshChunk(
         if (id === 0) continue;
         const definition = lookup[id];
         if (!definition || definition.shape !== 'cross') continue;
-        const layer = tileIndex(definition.textures.up);
+        const texture = definition.textures.up;
+        const worldX = chunk.cx * CHUNK_SIZE + x;
+        const worldY = chunk.cy * CHUNK_SIZE + y;
+        const worldZ = chunk.cz * CHUNK_SIZE + z;
+        const layer = variantTileIndex(texture, hashBlock(worldX, worldY, worldZ, 17));
+        const tile = tileCode(worldX, worldY, worldZ, texture, false);
         const index = chunkIndex(x, y, z);
         const sky = (chunk.skyLight?.[index] ?? 15) / 15;
         const block = (chunk.blockLight?.[index] ?? 0) / 15;
         const faceLight = definition.emissive > 0 ? 1 + definition.emissive * 1.1 : 1;
         const sway = swayFor(definition);
-        const top = y + 1;
+
+        // Flowers and grass tufts are small: shorter than a full block, thinner
+        // than the cell, and nudged by a per-block hash so the field of them
+        // never lines up. Same two planes, no extra meshes.
+        const plant = definition.name === 'wildflowers';
+        const lift = plant ? 0.03 : 0;
+        const top = y + (plant ? 0.7 : 1);
+        const half = plant ? 0.165 : 0.35;
+        const dither = plant ? (hashBlock(worldX, worldY, worldZ, 71) - 0.5) * 0.1 : 0;
+        const centreX = 0.5 + dither;
+        const centreZ = 0.5 - dither * 0.7;
 
         const planes: ReadonlyArray<readonly [number, number, number, number]> = [
-          [0.15, 0.15, 0.85, 0.85],
-          [0.85, 0.15, 0.15, 0.85],
+          [centreX - half, centreZ - half, centreX + half, centreZ + half],
+          [centreX + half, centreZ - half, centreX - half, centreZ + half],
         ];
         for (const [x0, z0, x1, z1] of planes) {
           const base = vertexCount;
-          emitVertex(x + x0, y, z + z0, 0, 1, 0, 0, 1, 1, sky, block, faceLight, layer, sway, definition.roughness, definition.specular);
-          emitVertex(x + x1, y, z + z1, 0, 1, 0, 1, 1, 1, sky, block, faceLight, layer, sway, definition.roughness, definition.specular);
-          emitVertex(x + x1, top, z + z1, 0, 1, 0, 1, 0, 1, sky, block, faceLight, layer, sway, definition.roughness, definition.specular);
-          emitVertex(x + x0, top, z + z0, 0, 1, 0, 0, 0, 1, sky, block, faceLight, layer, sway, definition.roughness, definition.specular);
+          const foot = y + lift;
+          emitVertex(x + x0, foot, z + z0, 0, 1, 0, 0, 1, 1, sky, block, faceLight, layer, sway, definition.roughness, definition.specular, tile);
+          emitVertex(x + x1, foot, z + z1, 0, 1, 0, 1, 1, 1, sky, block, faceLight, layer, sway, definition.roughness, definition.specular, tile);
+          emitVertex(x + x1, top, z + z1, 0, 1, 0, 1, 0, 1, sky, block, faceLight, layer, sway, definition.roughness, definition.specular, tile);
+          emitVertex(x + x0, top, z + z0, 0, 1, 0, 0, 0, 1, sky, block, faceLight, layer, sway, definition.roughness, definition.specular, tile);
           indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
           indices.push(base + 2, base + 1, base, base + 3, base + 2, base);
         }
@@ -400,7 +441,17 @@ export function meshChunk(
           const neighbourSample = sampleAt(chunk, neighbours, bx + face.normal[0], by + face.normal[1], bz + face.normal[2]);
           if (!shouldDrawFace(definition, neighbourSample.id, lookup[neighbourSample.id])) continue;
 
-          const layer = tileIndex(definition.textures[face.name]);
+          const texture = definition.textures[face.name];
+          const worldX = chunk.cx * CHUNK_SIZE + bx;
+          const worldY = chunk.cy * CHUNK_SIZE + by;
+          const worldZ = chunk.cz * CHUNK_SIZE + bz;
+          // Variant and orientation come from the block's world position, so the
+          // same block keeps its tile across chunk borders and no two neighbours
+          // share a look.
+          const layer = variantTileIndex(texture, hashBlock(worldX, worldY, worldZ, 17));
+          // Top and bottom tiles may also turn a quarter: they are read from above.
+          const turns = face.name === 'up' || face.name === 'down';
+          const tile = tileCode(worldX, worldY, worldZ, texture, turns);
           const ao: number[] = [1, 1, 1, 1];
           const sky: number[] = [0, 0, 0, 0];
           const block: number[] = [0, 0, 0, 0];
@@ -441,12 +492,12 @@ export function meshChunk(
           }
 
           const faceLight = face.faceLight + definition.emissive * 1.1;
-          const key = `${layer}|${faceLight.toFixed(2)}|${definition.name}|${ao
+          const key = `${layer}|${tile}|${faceLight.toFixed(2)}|${definition.name}|${ao
             .map((value) => Math.round(value * 20))
             .join(',')}|${sky.map((value) => Math.round(value * 15)).join(',')}|${block
             .map((value) => Math.round(value * 15))
             .join(',')}`;
-          mask[uIndex + v * face.uSize] = { layer, ao, sky, block, faceLight, key, sway: swayFor(definition), roughness: definition.roughness, specular: definition.specular };
+          mask[uIndex + v * face.uSize] = { layer, ao, sky, block, faceLight, tile, key, sway: swayFor(definition), roughness: definition.roughness, specular: definition.specular };
           hasFaces = true;
         }
       }
@@ -504,6 +555,7 @@ export function meshChunk(
               cell.sway,
               cell.roughness,
               cell.specular,
+              cell.tile,
             );
           }
           indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
@@ -604,6 +656,7 @@ export function meshChunk(
     sway: new Float32Array(swayValues),
     roughness: new Float32Array(roughValues),
     specular: new Float32Array(specValues),
+    tiles: new Float32Array(tileValues),
     layers: new Uint16Array(layers),
     indices: new Uint32Array(indices),
     vertexCount,
