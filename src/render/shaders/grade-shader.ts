@@ -9,10 +9,10 @@ export const GradeShader = {
     tDiffuse: { value: null },
     uResolution: { value: [1, 1] },
     uAmount: { value: 0.03 },
-    uVignette: { value: 0.3 },
-    uSaturation: { value: 1.08 },
-    uContrast: { value: 1.04 },
-    uGrain: { value: 0.018 },
+    uVignette: { value: 0.2 },
+    uSaturation: { value: 1.02 },
+    uContrast: { value: 1.01 },
+    uGrain: { value: 0.012 },
     uTime: { value: 0 },
     uUnderwater: { value: 0 },
     uUnderwaterColor: { value: null },
@@ -84,6 +84,13 @@ export const GradeShader = {
 
       float warmMask = smoothstep(0.12, 0.38, gradedLuma) * (1.0 - smoothstep(0.66, 0.9, gradedLuma));
       color = mix(color, uWarmColor, warmMask * uWarmMix * 0.4);
+
+      // Split tone: cool in the shade, warm in the highlights, then a soft
+      // shoulder and a lifted toe so nothing clips white or crushes black.
+      float toneLuma = dot(color, vec3(0.2126, 0.7152, 0.0722));
+      color *= mix(vec3(0.975, 0.99, 1.02), vec3(1.03, 1.0, 0.965), smoothstep(0.22, 0.72, toneLuma));
+      color = color / (1.0 + max(color - 0.82, vec3(0.0)) * 0.5);
+      color = max(color, vec3(0.0)) * 0.985 + vec3(0.012, 0.011, 0.009);
 
       if (uPosterize > 1.5 && uPackStyle > 2.5) {
         color = floor(color * uPosterize + 0.5) / uPosterize;

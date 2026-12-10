@@ -33,7 +33,7 @@ export interface QualityConfig {
 const potato: QualityConfig = {
   key: 'potato',
   label: 'Potato',
-  hint: '60% scale, no shadows, 3-chunk view',
+  hint: '60% scale, no shadows, 4-chunk view',
   renderScale: 0.6,
   pixelRatioCap: 1,
   shadows: false,
@@ -41,8 +41,8 @@ const potato: QualityConfig = {
   shadowDistance: 0,
   shadowMapSize: 512,
   shadowSamples: 1,
-  fogNear: 28,
-  fogFar: 46,
+  fogNear: 40,
+  fogFar: 64,
   dither: 0.02,
   bloom: false,
   bloomStrength: 0,
@@ -51,7 +51,7 @@ const potato: QualityConfig = {
   godrays: false,
   waterQuality: 0,
   sway: 0.55,
-  viewDistance: 3,
+  viewDistance: 4,
 };
 
 const low: QualityConfig = {
@@ -65,8 +65,8 @@ const low: QualityConfig = {
   shadowDistance: 36,
   shadowMapSize: 1024,
   shadowSamples: 2,
-  fogNear: 36,
-  fogFar: 62,
+  fogNear: 62,
+  fogFar: 104,
   dither: 0.025,
   bloom: false,
   bloomStrength: 0,
@@ -75,7 +75,7 @@ const low: QualityConfig = {
   godrays: false,
   waterQuality: 1,
   sway: 0.8,
-  viewDistance: 4,
+  viewDistance: 7,
 };
 
 const high: QualityConfig = {
@@ -89,8 +89,8 @@ const high: QualityConfig = {
   shadowDistance: 58,
   shadowMapSize: 1536,
   shadowSamples: 2,
-  fogNear: 50,
-  fogFar: 78,
+  fogNear: 90,
+  fogFar: 190,
   dither: 0.03,
   bloom: true,
   bloomStrength: 0.12,
@@ -99,7 +99,7 @@ const high: QualityConfig = {
   godrays: true,
   waterQuality: 2,
   sway: 1,
-  viewDistance: 5,
+  viewDistance: 12,
 };
 
 const ultra: QualityConfig = {
@@ -113,8 +113,8 @@ const ultra: QualityConfig = {
   shadowDistance: 82,
   shadowMapSize: 2048,
   shadowSamples: 2,
-  fogNear: 62,
-  fogFar: 94,
+  fogNear: 95,
+  fogFar: 220,
   dither: 0.03,
   bloom: true,
   bloomStrength: 0.16,
@@ -123,7 +123,7 @@ const ultra: QualityConfig = {
   godrays: true,
   waterQuality: 2,
   sway: 1.25,
-  viewDistance: 6,
+  viewDistance: 14,
 };
 
 export const QUALITY_PRESETS: Readonly<Record<QualityPreset, QualityConfig>> = {
