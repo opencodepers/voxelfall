@@ -22,10 +22,20 @@ hand-built architecture. VOXELFALL copies that *feeling* with original art.
 
 ## Textures
 
-- 28 tiles, 16x16 pixels each, drawn in code. No image files, no external assets.
+- 58 tiles, 16x16 pixels each, drawn in code. No image files, no external assets.
 - Deterministic: same seed and code produce the same pixels.
-- 2 px gutter of copied edge pixels in the atlas. UVs inset by half a texel.
-  Nearest filtering, no mipmaps.
+- Ten repeating families (grass top and side, soil, stone, sand, bark, planks,
+  leaves, cherry leaves, cherry bark) carry four variants each. The mesher picks
+  the variant and a mirror or quarter turn from a hash of the block's world
+  position, so two neighbours almost never share a look.
+- 8 px gutter of copied edge pixels in the atlas. UVs inset by half a texel.
+  Nearest magnification and a mip chain built cell by cell, so mip levels never
+  mix a neighbouring tile into an edge.
+- No tile draws a border, a bevel or a full-height stripe at its edge. A block
+  edge must leave no line on flat ground or on a plank wall.
+- Meadow turf takes a slow tint: the shader blends block albedo toward the
+  `leafDeep` / `grass` / `grassBright` / `fern` ramp from `TINT_RAMP` with a
+  field about thirty blocks wide, plus a small per-block jitter.
 - Readable silhouettes beat detail. Use clusters, not noise on every pixel.
 - Alpha is allowed for cutout and water tiles (leaves, glass, flowers, water).
   The shader cuts alpha below 0.35; water is blended at about 0.8.
