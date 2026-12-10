@@ -15,11 +15,12 @@ export class CreditsPanel {
         <div class="vf-panel__body">
           <ul class="vf-credits-list">
             <li><strong>Design and code</strong>VOXELFALL team, built in this workspace.</li>
-            <li><strong>Art</strong>Every texture is painted by code from a 48-colour palette. No image assets.</li>
+            <li><strong>Art</strong>Block textures come from the Pixel Perfection Fidelity pack, with a code-drawn "Handcrafted" atlas as the alternative.</li>
+            <li><strong>Texture pack</strong>Pixel Perfection Fidelity by XSSheep, licensed CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/ · Source: https://modrinth.com/resourcepack/pixel-perfection-fidelity</li>
             <li><strong>Engine</strong>TypeScript, Vite, Three.js on WebGL2. Chunk work runs in workers.</li>
             <li><strong>Sound</strong>None yet. Audio is not part of phase one.</li>
           </ul>
-          <p class="vf-setting__hint">VOXELFALL is an original work. All block names, textures, icons and interface are made for this project.</p>
+          <p class="vf-setting__hint">VOXELFALL is an original work. Block names, the interface and the Handcrafted atlas are made for this project. No Minecraft or Mojang files are used.</p>
         </div>
         <div class="vf-panel__foot">Phase one foundation · v0.1</div>
       </div>
