@@ -23,6 +23,20 @@ import type { ChunkManager } from '../world/chunk-manager';
 import type { Biome, SpawnPoint } from '../world/worldgen';
 import type { VoxelApp } from './voxel-app';
 
+/** One frame of renderer counters, read from Three's own info block. */
+export interface FrameStats {
+  /** Chunk meshes with a live handle. */
+  chunks: number;
+  /** gl draw calls issued for the last rendered frame. */
+  drawCalls: number;
+  /** Triangles submitted for the last rendered frame. */
+  triangles: number;
+  /** Main-thread milliseconds between the last two frames. */
+  frameMs: number;
+  /** Frames per second from the same measurement. */
+  fps: number;
+}
+
 /** Shape of the probe object that tools/capture drives. */
 export interface DebugApi {
   ready(): boolean;
@@ -38,6 +52,7 @@ export interface DebugApi {
     biome: string;
     chunks: number;
   };
+  perf(): FrameStats;
   teleport(x: number, y: number, z: number): boolean;
   look(yaw: number, pitch: number): boolean;
   setTime(hours: number): number;
@@ -67,8 +82,44 @@ interface AppView {
   lastPosition: Vec3;
 }
 
+/** Three's renderer, reached through the voxel renderer's private field. */
+interface ThreeView {
+  renderer?: { info: { render: { calls: number; triangles: number } } } | null;
+}
+
 export function installDebugHook(app: VoxelApp): void {
   const view = app as unknown as AppView;
+  const three = view.renderer as unknown as ThreeView;
+
+  let lastFrameAt = performance.now();
+  let frameMs = 16.7;
+  let drawCalls = 0;
+  let triangles = 0;
+  const samples = new Float64Array(120);
+  let sampleCount = 0;
+  let sampleIndex = 0;
+
+  const readCounters = (): void => {
+    const info = three.renderer?.info?.render;
+    if (info) {
+      drawCalls = info.calls;
+      triangles = info.triangles;
+    }
+  };
+
+  // Readable counters are only correct right after a render, so this runs on
+  // its own frame hook and reports the last frame it saw.
+  const tick = (): void => {
+    const now = performance.now();
+    frameMs = now - lastFrameAt;
+    lastFrameAt = now;
+    samples[sampleIndex] = frameMs;
+    sampleIndex = (sampleIndex + 1) % samples.length;
+    sampleCount = Math.min(samples.length, sampleCount + 1);
+    readCounters();
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
 
   const api: DebugApi = {
     ready: () => view.sceneReady,
@@ -84,6 +135,16 @@ export function installDebugHook(app: VoxelApp): void {
       biome: view.currentBiome,
       chunks: view.manager?.stats.rendered ?? 0,
     }),
+    perf: () => {
+      readCounters();
+      return {
+        chunks: view.manager?.stats.rendered ?? 0,
+        drawCalls,
+        triangles,
+        frameMs: Number(frameMs.toFixed(2)),
+        fps: Number((1000 / Math.max(0.01, frameMs)).toFixed(1)),
+      };
+    },
     teleport: (x: number, y: number, z: number) => {
       const player = view.player;
       if (!player) return false;
