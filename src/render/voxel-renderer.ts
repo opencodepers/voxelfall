@@ -205,7 +205,7 @@ export class VoxelRenderer implements Renderer {
     this.antialiasMode = 'fxaa';
 
     const underwaterRgb = hexToRgb(PALETTE.waterDeep);
-    this.underwaterGradeColor.setRGB(underwaterRgb.r / 255, underwaterGgb.g / 255, underwaterRgb.b / 255);
+    this.underwaterGradeColor.setRGB(underwaterRgb.r / 255, underwaterRgb.g / 255, underwaterRgb.b / 255);
     this.atlasTexture = this.createAtlasTexture();
     this.emptyShadowTexture = this.createEmptyShadowTexture();
     this.material = this.createTerrainMaterial(this.atlasTexture);
