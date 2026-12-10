@@ -413,7 +413,9 @@ export class VoxelRenderer implements Renderer {
     const sway = mesh.sway ?? new Float32Array(mesh.vertexCount);
     const roughness = mesh.roughness ?? new Float32Array(mesh.vertexCount).fill(0.9);
     const specular = mesh.specular ?? new Float32Array(mesh.vertexCount).fill(0.03);
+    const tiles = (mesh as { tiles?: Float32Array }).tiles ?? new Float32Array(mesh.vertexCount);
     geometry.setAttribute('aSky', new THREE.BufferAttribute(sky, 1));
+    geometry.setAttribute('aTile', new THREE.BufferAttribute(tiles, 1));
     geometry.setAttribute('aBlock', new THREE.BufferAttribute(block, 1));
     geometry.setAttribute('aSway', new THREE.BufferAttribute(sway, 1));
     geometry.setAttribute('aRoughness', new THREE.BufferAttribute(roughness, 1));
@@ -551,8 +553,19 @@ export class VoxelRenderer implements Renderer {
     texture.name = 'voxel-atlas';
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.magFilter = THREE.NearestFilter;
-    texture.minFilter = THREE.NearestFilter;
+    // Trilinear filtering over the atlas mip chain. src/art/atlas.ts builds the
+    // chain cell by cell, so no neighbouring tile can reach an edge.
+    const mipmaps = (atlas as { mipmaps?: readonly { data: Uint8Array; width: number; height: number }[] }).mipmaps;
+    texture.minFilter = mipmaps && mipmaps.length > 0
+      ? THREE.LinearMipmapLinearFilter
+      : THREE.NearestFilter;
     texture.generateMipmaps = false;
+    if (mipmaps && mipmaps.length > 0) {
+      texture.mipmaps = [
+        { data: atlas.imageData, width: atlas.width, height: atlas.height },
+        ...mipmaps.map((level) => ({ data: level.data, width: level.width, height: level.height })),
+      ];
+    }
     texture.wrapS = THREE.ClampToEdgeWrapping;
     texture.wrapT = THREE.ClampToEdgeWrapping;
     texture.flipY = false;
