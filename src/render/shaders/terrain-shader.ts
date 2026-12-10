@@ -1,0 +1,216 @@
+/**
+ * Voxel terrain shader, phase 3.
+ * - cascaded sun shadows with PCF and normal-offset bias
+ * - wind sway for leaves, blossoms, flowers and torches
+ * - PBR-lite specular from the block roughness/specular fields
+ * - emissive bloom hook, water fog when submerged and four pack looks
+ */
+
+export const TERRAIN_VERTEX_SHADER = /* glsl */ `
+  attribute float aAo;
+  attribute float aLight;
+  attribute float aLayer;
+  attribute float aSky;
+  attribute float aBlock;
+  attribute float aSway;
+  attribute float aRoughness;
+  attribute float aSpecular;
+
+  uniform float uTime;
+  uniform float uWind;
+
+  varying vec2 vUv;
+  varying vec3 vNormal;
+  varying vec3 vWorldPos;
+  varying float vAo;
+  varying float vLight;
+  varying float vLayer;
+  varying float vSky;
+  varying float vBlock;
+  varying float vRoughness;
+  varying float vSpecular;
+  varying float vViewDepth;
+
+  void main() {
+    vUv = uv;
+    vNormal = normalize(mat3(modelMatrix) * normal);
+    vAo = aAo;
+    vLight = aLight;
+    vLayer = aLayer;
+    vSky = aSky;
+    vBlock = aBlock;
+    vRoughness = aRoughness;
+    vSpecular = aSpecular;
+
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    float sway = aSway * uWind;
+    float phase = modelMatrix[3].x * 0.43 + modelMatrix[3].z * 0.61 + world.x * 0.19 + world.z * 0.23;
+    world.x += sin(uTime * 1.55 + phase) * 0.07 * sway;
+    world.z += cos(uTime * 1.17 + phase * 1.31) * 0.05 * sway;
+    world.y += sin(uTime * 2.05 + phase * 0.83) * 0.025 * sway;
+
+    vec4 viewPosition = viewMatrix * world;
+    vViewDepth = -viewPosition.z;
+    vWorldPos = world.xyz;
+    gl_Position = projectionMatrix * viewPosition;
+  }
+`;
+
+export const TERRAIN_FRAGMENT_SHADER = /* glsl */ `
+  precision highp float;
+
+  uniform sampler2D uAtlas;
+  uniform float uAtlasWidth;
+  uniform float uAtlasHeight;
+  uniform float uAtlasCell;
+  uniform float uAtlasPad;
+  uniform float uAtlasTile;
+  uniform float uAtlasColumns;
+
+  uniform vec3 uSunDir;
+  uniform vec3 uSunColor;
+  uniform vec3 uAmbient;
+  uniform vec3 uTorchColor;
+  uniform vec3 uGlowColor;
+  uniform vec3 uFogColor;
+  uniform vec3 uWaterFogColor;
+  uniform float uFogNear;
+  uniform float uFogFar;
+  uniform float uUnderwater;
+  uniform float uSaturation;
+  uniform float uContrast;
+  uniform float uPosterize;
+  uniform float uPackStyle;
+  uniform float uEmissive;
+
+  uniform sampler2D uShadow0;
+  uniform sampler2D uShadow1;
+  uniform sampler2D uShadow2;
+  uniform mat4 uShadowMatrix0;
+  uniform mat4 uShadowMatrix1;
+  uniform mat4 uShadowMatrix2;
+  uniform float uShadowSplit0;
+  uniform float uShadowSplit1;
+  uniform float uShadowCascadeCount;
+  uniform float uShadowStrength;
+  uniform float uShadowTexel;
+  uniform float uShadowBias;
+
+  varying vec2 vUv;
+  varying vec3 vNormal;
+  varying vec3 vWorldPos;
+  varying float vAo;
+  varying float vLight;
+  varying float vLayer;
+  varying float vSky;
+  varying float vBlock;
+  varying float vRoughness;
+  varying float vSpecular;
+  varying float vViewDepth;
+
+  // Same order as Three's RGBADepthPacking: red is most significant.
+  const vec4 UNPACK_FACTORS = vec4(
+    255.0 / 256.0,
+    255.0 / (256.0 * 256.0),
+    255.0 / (256.0 * 256.0 * 256.0),
+    1.0 / (256.0 * 256.0 * 256.0 * 256.0)
+  );
+
+  float unpackDepth(vec4 value) {
+    return dot(value, UNPACK_FACTORS);
+  }
+
+  float shadowLookup(sampler2D map, mat4 matrix, vec3 world, vec3 normal, float bias) {
+    vec4 shadowCoord = matrix * vec4(world, 1.0);
+    vec3 projected = shadowCoord.xyz / max(0.0001, shadowCoord.w);
+    if (projected.x < 0.002 || projected.x > 0.998 || projected.y < 0.002 || projected.y > 0.998) {
+      return 1.0;
+    }
+    if (projected.z < 0.0 || projected.z > 1.0) return 1.0;
+
+    float lit = 0.0;
+    for (int y = -1; y <= 1; y += 1) {
+      for (int x = -1; x <= 1; x += 1) {
+        vec2 offset = vec2(float(x), float(y)) * uShadowTexel;
+        float stored = unpackDepth(texture2D(map, projected.xy + offset));
+        lit += projected.z - bias <= stored ? 1.0 : 0.0;
+      }
+    }
+    return lit / 9.0;
+  }
+
+  void main() {
+    float column = mod(vLayer, uAtlasColumns);
+    float row = floor(vLayer / uAtlasColumns);
+    vec2 tileOrigin = vec2(column * uAtlasCell + uAtlasPad, row * uAtlasCell + uAtlasPad);
+    vec2 local = fract(vUv);
+    vec2 texel = tileOrigin + local * (uAtlasTile - 1.0) + 0.5;
+    vec2 atlasUv = texel / vec2(uAtlasWidth, uAtlasHeight);
+
+    vec4 sampleColor = texture2D(uAtlas, atlasUv);
+    if (sampleColor.a < 0.35) discard;
+
+    vec3 albedo = sampleColor.rgb;
+    vec3 normal = normalize(vNormal);
+    vec3 viewDir = normalize(cameraPosition - vWorldPos);
+    float sky = clamp(vSky, 0.0, 1.0);
+    float torch = clamp(vBlock, 0.0, 1.0);
+    float glow = max(0.0, vLight - 1.0);
+    float ao = mix(0.52, 1.0, vAo);
+
+    float shadow = 1.0;
+    if (uShadowStrength > 0.001 && uShadowCascadeCount > 0.5) {
+      float ndlBias = 1.0 - max(dot(normal, uSunDir), 0.0);
+      float bias = uShadowBias + ndlBias * 0.0018;
+      if (vViewDepth < uShadowSplit0) {
+        shadow = shadowLookup(uShadow0, uShadowMatrix0, vWorldPos + normal * 0.06, normal, bias);
+      } else if (uShadowCascadeCount > 1.5 && vViewDepth < uShadowSplit1) {
+        shadow = shadowLookup(uShadow1, uShadowMatrix1, vWorldPos + normal * 0.07, normal, bias);
+      } else if (uShadowCascadeCount > 2.5) {
+        shadow = shadowLookup(uShadow2, uShadowMatrix2, vWorldPos + normal * 0.08, normal, bias);
+      }
+      shadow = mix(1.0, shadow, uShadowStrength);
+    }
+
+    float ndl = max(dot(normal, uSunDir), 0.0);
+    vec3 sun = uSunColor * ndl * shadow;
+    float shadowFill = mix(0.68, 1.0, shadow);
+    vec3 lit = albedo * (uAmbient * shadowFill + sun) * (0.3 + 0.8 * sky) * ao;
+    lit += albedo * uTorchColor * torch * (1.65 + uPackStyle * 0.1);
+    lit += albedo * uGlowColor * glow * uEmissive;
+
+    // PBR-lite: one sun highlight, roughness controls the lobe.
+    vec3 halfDir = normalize(uSunDir + viewDir);
+    float specPower = mix(8.0, 96.0, 1.0 - clamp(vRoughness, 0.0, 1.0));
+    float spec = pow(max(dot(normal, halfDir), 0.0), specPower) * clamp(vSpecular, 0.0, 1.0);
+    lit += uSunColor * spec * (1.2 + uPackStyle * 0.35) * shadow * step(0.01, ndl);
+
+    // Flat / vibrant flattens the sky term and lifts the warm key.
+    if (uPackStyle > 1.5 && uPackStyle < 2.5) {
+      vec3 flatLit = albedo * (uAmbient * 0.9 + uSunColor * (0.48 * shadow + 0.12)) * mix(0.68, 1.0, vAo);
+      lit = mix(flatLit, lit, 0.28);
+    }
+
+    vec3 color = lit;
+    color = mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, uSaturation);
+    color = max(vec3(0.0), (color - 0.18) * uContrast + 0.18);
+
+    if (uPosterize > 1.5) {
+      vec3 quantized = floor(color * uPosterize + 0.5) / uPosterize;
+      float amount = uPackStyle > 2.5 ? 1.0 : 0.35;
+      color = mix(color, quantized, amount);
+    }
+
+    float fog;
+    vec3 fogColor = uFogColor;
+    if (uUnderwater > 0.5) {
+      fog = smoothstep(0.4, 16.0, vViewDepth);
+      fogColor = uWaterFogColor;
+    } else {
+      fog = smoothstep(uFogNear, uFogFar, vViewDepth);
+    }
+    color = mix(color, fogColor, fog);
+
+    gl_FragColor = vec4(color, sampleColor.a);
+  }
+`;
