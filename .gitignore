@@ -1,0 +1,10 @@
+# Dependencies and build output
+node_modules/
+dist/
+.vite/
+
+# Local logs, temp files and review screenshots
+*.log
+*.tmp
+screenshots/
+.DS_Store
