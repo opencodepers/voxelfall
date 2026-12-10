@@ -5,6 +5,13 @@
  * ambient occlusion and smoothed sky/block light. UVs extend past 1 on merged
  * quads and the terrain shader wraps them inside the tile. Cross-shaped blocks
  * (torch, wildflowers) are emitted as two cutout planes.
+ *
+ * The merge key holds only what changes the picture in a way the eye can see:
+ * the tile family, the mask kind, the biome, the face light and the four
+ * corners' light and occlusion. The per-block variant and quarter turn are not
+ * in the key, because they differ on every block and would stop the merge on
+ * the first neighbour. A merged rectangle keeps the first block's variant, and
+ * the shader wraps the tile over the whole rectangle.
  */
 
 import {
@@ -397,13 +404,13 @@ export function meshChunk(
         const faceLight = definition.emissive > 0 ? 1 + definition.emissive * 1.1 : 1;
         const sway = swayFor(definition);
 
-        // Flowers and grass tufts are small: shorter than a full block, thinner
-        // than the cell, and nudged by a per-block hash so the field of them
-        // never lines up. Same two planes, no extra meshes.
+        // Flowers and grass tufts are one block tall at most: never taller,
+        // thinner than the cell, and nudged by a per-block hash so the field of
+        // them never lines up. Same two planes, no extra meshes.
         const plant = definition.name === 'wildflowers';
         const lift = plant ? 0.03 : 0;
-        const top = y + (plant ? 0.7 : 1);
-        const half = plant ? 0.165 : 0.35;
+        const top = y + 1;
+        const half = plant ? 0.19 : 0.35;
         const dither = plant ? (hashBlock(worldX, worldY, worldZ, 71) - 0.5) * 0.1 : 0;
         const centreX = 0.5 + dither;
         const centreZ = 0.5 - dither * 0.7;
@@ -470,12 +477,13 @@ export function meshChunk(
           const worldZ = chunk.cz * CHUNK_SIZE + bz;
           // Variant and orientation come from the block's world position, so the
           // same block keeps its tile across chunk borders and no two neighbours
-          // share a look.
+          // share a look. They stay out of the merge key below.
           const layer = variantTileIndex(texture, hashBlock(worldX, worldY, worldZ, 17));
           // Top and bottom tiles may also turn a quarter: they are read from above.
           const turns = face.name === 'up' || face.name === 'down';
           const maskType = maskKind(texture);
-          const tile = tileCode(worldX, worldY, worldZ, texture, turns, maskType > 0 ? biomeAtColumn(worldX, worldZ) : 0);
+          const biomeValue = maskType > 0 ? biomeAtColumn(worldX, worldZ) : 0;
+          const tile = tileCode(worldX, worldY, worldZ, texture, turns, biomeValue);
           const ao: number[] = [1, 1, 1, 1];
           const sky: number[] = [0, 0, 0, 0];
           const block: number[] = [0, 0, 0, 0];
@@ -516,11 +524,13 @@ export function meshChunk(
           }
 
           const faceLight = face.faceLight + definition.emissive * 1.1;
-          const key = `${layer}|${tile}|${faceLight.toFixed(2)}|${definition.name}|${ao
-            .map((value) => Math.round(value * 20))
-            .join(',')}|${sky.map((value) => Math.round(value * 15)).join(',')}|${block
+          // Merge key: family, mask and biome, the face light and the four
+          // corners. No per-block variant or turn, so flat ground merges.
+          const key = `${definition.name}|${tintFamily(texture)}|${maskType}|${biomeValue}|${faceLight.toFixed(
+            2,
+          )}|${ao.map((value) => Math.round(value * 20)).join(',')}|${sky
             .map((value) => Math.round(value * 15))
-            .join(',')}`;
+            .join(',')}|${block.map((value) => Math.round(value * 15)).join(',')}`;
           mask[uIndex + v * face.uSize] = { layer, ao, sky, block, faceLight, tile, key, sway: swayFor(definition), roughness: definition.roughness, specular: definition.specular };
           hasFaces = true;
         }
@@ -702,4 +712,3 @@ export function meshChunk(
       : undefined,
   };
 }
-
