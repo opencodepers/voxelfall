@@ -326,77 +326,186 @@ function lantern(chunk: ChunkData, x: number, base: number, z: number): void {
   put(chunk, x, base + 3, z, BlockIds.torch);
 }
 
-function buildHouse(chunk: ChunkData, x: number, base: number, z: number): void {
-  const half = 3;
-  fill(chunk, x - half, x + half, base - 1, base - 1, z - half, z + half, BlockIds.stone);
-  fill(chunk, x - half, x + half, base, base, z - half, z + half, BlockIds.planks);
+/** Places a flower only on solid ground with clear air above it. */
+function plant(chunk: ChunkData, x: number, y: number, z: number): void {
+  if (getBlockOrAir(chunk, x, y - 1, z) === BlockIds.air) return;
+  put(chunk, x, y, z, BlockIds.wildflowers, true);
+}
 
-  for (let y = base + 1; y <= base + 3; y += 1) {
+function getBlockOrAir(chunk: ChunkData, x: number, y: number, z: number): BlockId {
+  const localX = x - chunk.cx * CHUNK_SIZE;
+  const localZ = z - chunk.cz * CHUNK_SIZE;
+  if (localX < 0 || localX >= CHUNK_SIZE || localZ < 0 || localZ >= CHUNK_SIZE) return BlockIds.air;
+  if (y < 1 || y >= CHUNK_HEIGHT) return BlockIds.air;
+  return getLocalBlock(chunk, localX, y, localZ);
+}
+
+const HOUSE_HALF = 3;
+const HOUSE_WALL_HEIGHT = 3;
+/** Dry apron around a house plot, so the plinth never ends in a sheer face. */
+const PLOT_PAD = 1;
+
+/**
+ * Levels one plot to a single height: the tallest ground under it. Ground
+ * below becomes a stone plinth, ground above is cut, and the air above the
+ * plot is cleared. Returns the plot floor height.
+ */
+function preparePlot(chunk: ChunkData, centreX: number, centreZ: number, query: StructureTerrainQuery): number {
+  const reach = HOUSE_HALF + PLOT_PAD;
+  let base = 0;
+  for (let dz = -reach; dz <= reach; dz += 1) {
+    for (let dx = -reach; dx <= reach; dx += 1) {
+      base = Math.max(base, query.sample(centreX + dx, centreZ + dz).height);
+    }
+  }
+  for (let dz = -reach; dz <= reach; dz += 1) {
+    for (let dx = -reach; dx <= reach; dx += 1) {
+      const x = centreX + dx;
+      const z = centreZ + dz;
+      const terrain = Math.min(base, query.sample(x, z).height);
+      for (let y = base + 1; y <= base + 16; y += 1) clear(chunk, x, y, z);
+      for (let y = base; y >= Math.max(1, terrain - 1); y -= 1) put(chunk, x, y, z, BlockIds.stone);
+    }
+  }
+  return base;
+}
+
+/**
+ * A solid house: stone plinth, plank walls with framed windows and a door, and
+ * a four-step gable roof with a timber ridge. Every roof block rests on the
+ * wall top or on the roof layer under it, and there are no eaves to hang in
+ * the air.
+ */
+function buildHouse(chunk: ChunkData, x: number, base: number, z: number, facing: 1 | -1): void {
+  const half = HOUSE_HALF;
+  // Floor and walls.
+  fill(chunk, x - half, x + half, base, base, z - half, z + half, BlockIds.planks);
+  for (let y = base + 1; y <= base + HOUSE_WALL_HEIGHT; y += 1) {
     for (let dz = -half; dz <= half; dz += 1) {
       for (let dx = -half; dx <= half; dx += 1) {
         const edge = Math.abs(dx) === half || Math.abs(dz) === half;
         if (!edge) continue;
         const corner = Math.abs(dx) === half && Math.abs(dz) === half;
-        // Painted plank panels with dark timber trim, like the reference houses.
-        const wall = corner ? BlockIds.cherrylog : y === base + 3 ? BlockIds.timber : BlockIds.planks;
+        const wall = corner ? BlockIds.cherrylog : y === base + HOUSE_WALL_HEIGHT ? BlockIds.timber : BlockIds.planks;
         put(chunk, x + dx, y, z + dz, wall);
       }
     }
   }
-  // Windows and a front door.
-  for (const side of [-1, 1]) {
-    put(chunk, x + side * half, base + 2, z, BlockIds.glass);
-    put(chunk, x, base + 2, z + side * half, BlockIds.glass);
-  }
-  clear(chunk, x, base + 1, z + half);
-  clear(chunk, x, base + 2, z + half);
 
-  // Stepped roof with a blossom ridge.
-  for (let layer = 0; layer < 3; layer += 1) {
-    const extent = half + 1 - layer;
-    fill(
-      chunk,
-      x - extent,
-      x + extent,
-      base + 4 + layer,
-      base + 4 + layer,
-      z - extent,
-      z + extent,
-      layer === 2 ? BlockIds.cherryleaves : BlockIds.planks,
-    );
+  // Door: a two-block opening in the middle of the facing wall.
+  const doorZ = z + facing * half;
+  clear(chunk, x, base + 1, doorZ);
+  clear(chunk, x, base + 2, doorZ);
+
+  // Windows sit in the wall plane, one block clear of the corners so a frame
+  // of wall blocks always surrounds them.
+  for (const side of [-1, 1]) {
+    put(chunk, x + side * half, base + 2, z - 1, BlockIds.glass);
+    put(chunk, x + side * half, base + 2, z + 1, BlockIds.glass);
+    const backZ = z - facing * half;
+    put(chunk, x + side * 2, base + 2, backZ, BlockIds.glass);
+    put(chunk, x + side * half, base + 2, z, BlockIds.planks);
   }
-  put(chunk, x, base + 7, z, BlockIds.cherryleaves);
-  put(chunk, x - half, base + 1, z + half + 1, BlockIds.wildflowers, true);
-  put(chunk, x + half, base + 1, z + half + 1, BlockIds.wildflowers, true);
-  lantern(chunk, x - half - 1, base, z + half + 1);
-  lantern(chunk, x + half + 1, base, z + half + 1);
+
+  // Gable roof along X: each layer is narrower in Z and rests on the one below.
+  const roofBase = base + HOUSE_WALL_HEIGHT + 1;
+  for (let layer = 0; layer < 4; layer += 1) {
+    const zExtent = half - layer;
+    const y = roofBase + layer;
+    fill(chunk, x - half, x + half, y, y, z - zExtent, z + zExtent, layer === 3 ? BlockIds.timber : BlockIds.planks);
+  }
+
+  // A lantern by the door and flowers on the apron, both standing on stone.
+  lantern(chunk, x + half + 1, base, doorZ);
+  plant(chunk, x - 2, base + 1, z + facing * (half + 1));
+  plant(chunk, x + 2, base + 1, z + facing * (half + 1));
+}
+
+interface HousePlan {
+  readonly dx: number;
+  readonly dz: number;
+  /** +1 = the door faces +Z, -1 = it faces -Z. */
+  readonly facing: 1 | -1;
+}
+
+/**
+ * Three houses around a small plaza. Footprints are 7x7 and at least one block
+ * apart, so no house can intersect another.
+ */
+const VILLAGE_HOUSES: readonly HousePlan[] = [
+  { dx: -7, dz: -6, facing: 1 },
+  { dx: 6, dz: -5, facing: 1 },
+  { dx: 0, dz: 7, facing: -1 },
+];
+
+/** A gravel path that follows the ground instead of cutting into it. */
+function path(chunk: ChunkData, fromX: number, fromZ: number, toX: number, toZ: number, query: StructureTerrainQuery): void {
+  const steps = Math.max(Math.abs(toX - fromX), Math.abs(toZ - fromZ));
+  const alongX = Math.abs(toX - fromX) > Math.abs(toZ - fromZ);
+  for (let step = 0; step <= steps; step += 1) {
+    const t = steps === 0 ? 0 : step / steps;
+    const x = Math.round(fromX + (toX - fromX) * t);
+    const z = Math.round(fromZ + (toZ - fromZ) * t);
+    for (let width = -1; width <= 1; width += 1) {
+      const px = alongX ? x : x + width;
+      const pz = alongX ? z + width : z;
+      const ground = query.sample(px, pz).height;
+      put(chunk, px, ground, pz, BlockIds.gravel);
+      for (let y = ground + 1; y <= ground + 4; y += 1) clear(chunk, px, y, pz);
+    }
+  }
 }
 
 function buildVillage(chunk: ChunkData, site: StructureSite, query: StructureTerrainQuery): void {
-  prepare(chunk, site, query, BlockIds.loam);
-  const base = site.base;
-  // Courtyard and crossing paths.
-  fill(chunk, site.x - 4, site.x + 4, base, base, site.z - 4, site.z + 4, BlockIds.gravel);
-  fill(chunk, site.x - 10, site.x + 10, base, base, site.z - 1, site.z + 1, BlockIds.gravel);
-  fill(chunk, site.x - 1, site.x + 1, base, base, site.z - 10, site.z + 10, BlockIds.gravel);
-  fill(chunk, site.x - 1, site.x + 1, base + 1, base + 1, site.z - 1, site.z + 1, BlockIds.planks);
-  put(chunk, site.x, base + 1, site.z, BlockIds.glowshard);
+  // The plaza sits on the natural ground: no wide flat plateau, no long wall.
+  const plazaY = query.sample(site.x, site.z).height;
+  const radius = 5;
+  for (let dz = -radius; dz <= radius; dz += 1) {
+    for (let dx = -radius; dx <= radius; dx += 1) {
+      if (dx * dx + dz * dz > radius * radius + 2) continue;
+      const x = site.x + dx;
+      const z = site.z + dz;
+      const terrain = Math.min(plazaY, query.sample(x, z).height);
+      for (let y = plazaY + 1; y <= plazaY + 6; y += 1) clear(chunk, x, y, z);
+      for (let y = plazaY; y >= Math.max(1, terrain - 1); y -= 1) put(chunk, x, y, z, BlockIds.loam);
+      const crossing = Math.abs(dx) <= 1 || Math.abs(dz) <= 1;
+      put(chunk, x, plazaY, z, crossing ? BlockIds.gravel : BlockIds.meadow);
+    }
+  }
 
-  buildHouse(chunk, site.x - 6, base, site.z - 5);
-  buildHouse(chunk, site.x + 5, base, site.z - 4);
-  buildHouse(chunk, site.x, base, site.z + 6);
+  // Well post in the middle of the plaza.
+  fill(chunk, site.x - 1, site.x + 1, plazaY + 1, plazaY + 1, site.z - 1, site.z + 1, BlockIds.planks);
+  put(chunk, site.x, plazaY + 1, site.z, BlockIds.glowshard);
+
+  for (const plan of VILLAGE_HOUSES) {
+    const houseX = site.x + plan.dx;
+    const houseZ = site.z + plan.dz;
+    const houseBase = preparePlot(chunk, houseX, houseZ, query);
+    buildHouse(chunk, houseX, houseBase, houseZ, plan.facing);
+    // A path from the plaza to the door, laid on the ground it crosses.
+    const doorZ = houseZ + plan.facing * (HOUSE_HALF + 1);
+    const plazaEdgeZ = site.z + (plan.dz > 0 ? radius - 1 : -(radius - 1));
+    path(chunk, site.x, plazaEdgeZ, houseX, doorZ, query);
+  }
 
   for (const [dx, dz] of [
-    [-9, -9],
-    [9, -9],
-    [-9, 9],
-    [9, 9],
+    [-4, -4],
+    [4, -4],
+    [-4, 4],
+    [4, 4],
   ] as const) {
-    lantern(chunk, site.x + dx, base, site.z + dz);
+    const x = site.x + dx;
+    const z = site.z + dz;
+    if (getBlockOrAir(chunk, x, plazaY - 1, z) === BlockIds.air) continue;
+    lantern(chunk, x, plazaY, z);
   }
-  for (let dx = -8; dx <= 8; dx += 4) {
-    put(chunk, site.x + dx, base + 1, site.z - 9, BlockIds.wildflowers, true);
-    put(chunk, site.x + dx, base + 1, site.z + 9, BlockIds.wildflowers, true);
+  for (const [dx, dz] of [
+    [-3, 0],
+    [3, 0],
+    [0, -3],
+    [0, 3],
+  ] as const) {
+    plant(chunk, site.x + dx, plazaY + 1, site.z + dz);
   }
 }
 
@@ -553,10 +662,11 @@ function buildBridge(chunk: ChunkData, site: StructureSite, query: StructureTerr
 
 function buildSite(chunk: ChunkData, site: StructureSite, query: StructureTerrainQuery): void {
   switch (site.type) {
-    case 'blossom-house':
-      prepare(chunk, site, query, BlockIds.loam);
-      buildHouse(chunk, site.x, site.base, site.z);
+    case 'blossom-house': {
+      const houseBase = preparePlot(chunk, site.x, site.z, query);
+      buildHouse(chunk, site.x, houseBase, site.z, 1);
       break;
+    }
     case 'blossom-village':
       buildVillage(chunk, site, query);
       break;
@@ -589,10 +699,19 @@ function intersectsChunk(site: StructureSite, chunk: ChunkData): boolean {
   );
 }
 
-/** Write every structure that intersects this chunk. Call after trees, before heightmap. */
-export function writeStructures(chunk: ChunkData, seed: number, query: StructureTerrainQuery): void {
+/**
+ * Every structure that touches this chunk, the guaranteed spawn village
+ * included. Trees use it to stay out of built ground, so a structure never has
+ * to cut a half-grown tree away.
+ */
+export function collectChunkSites(
+  chunk: ChunkData,
+  seed: number,
+  query: StructureTerrainQuery,
+): StructureSite[] {
+  const sites: StructureSite[] = [];
   const spawn = spawnVillageSite(seed, query);
-  if (spawn && intersectsChunk(spawn, chunk)) buildSite(chunk, spawn, query);
+  if (spawn && intersectsChunk(spawn, chunk)) sites.push(spawn);
 
   const minX = chunk.cx * CHUNK_SIZE - 12;
   const maxX = chunk.cx * CHUNK_SIZE + CHUNK_SIZE + 12;
@@ -608,7 +727,46 @@ export function writeStructures(chunk: ChunkData, seed: number, query: Structure
       const site = siteForCell(seed, cellX, cellZ, query);
       if (!site || !intersectsChunk(site, chunk)) continue;
       if (spawn && Math.hypot(site.x - spawn.x, site.z - spawn.z) < 28) continue;
-      buildSite(chunk, site, query);
+      sites.push(site);
     }
   }
+  return sites;
+}
+
+/**
+ * True when a column falls inside a built site plus a margin.
+ *
+ * This looks up the sites around the point itself, not around a chunk, so a
+ * tree that straddles a chunk border gets the same answer in both chunks and
+ * is never half built.
+ */
+export function siteCoversPoint(
+  seed: number,
+  query: StructureTerrainQuery,
+  x: number,
+  z: number,
+  margin: number,
+): boolean {
+  const spawn = spawnVillageSite(seed, query);
+  const cellX = Math.round(x / SITE_SPACING);
+  const cellZ = Math.round(z / SITE_SPACING);
+  const candidates: StructureSite[] = [];
+  for (let dz = -1; dz <= 1; dz += 1) {
+    for (let dx = -1; dx <= 1; dx += 1) {
+      const site = siteForCell(seed, cellX + dx, cellZ + dz, query);
+      if (!site) continue;
+      if (spawn && Math.hypot(site.x - spawn.x, site.z - spawn.z) < 28) continue;
+      candidates.push(site);
+    }
+  }
+  if (spawn) candidates.push(spawn);
+  for (const site of candidates) {
+    if (Math.hypot(site.x - x, site.z - z) <= site.radius + margin) return true;
+  }
+  return false;
+}
+
+/** Write every structure that intersects this chunk. Called before trees. */
+export function writeStructures(chunk: ChunkData, seed: number, query: StructureTerrainQuery): void {
+  for (const site of collectChunkSites(chunk, seed, query)) buildSite(chunk, site, query);
 }
