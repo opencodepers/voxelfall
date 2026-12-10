@@ -6,6 +6,7 @@
  * - emissive bloom hook, water fog when submerged and four pack looks
  */
 
+import { BIOME_ORDER, BIOME_TINT } from '../../art/biome-tint';
 import { hexToRgb, PALETTE, TINT_RAMP, type PaletteKey } from '../../art/palette';
 
 /** sRGB palette value as a linear GLSL colour, so the mix matches the texture. */
@@ -23,6 +24,21 @@ const TINT_DEEP = tintVector(TINT_RAMP[0]);
 const TINT_BASE = tintVector(TINT_RAMP[1]);
 const TINT_LIGHT = tintVector(TINT_RAMP[2]);
 const TINT_WARM = tintVector(TINT_RAMP[3]);
+
+/**
+ * One GLSL function per mask kind, built from the biome table so the mesher's
+ * biome index and the shader's colour always agree. GLSL ES 1.00 cannot index
+ * a const array with a varying, so this is a small if-chain.
+ */
+function biomeTintGlsl(name: string, kind: 'grass' | 'foliage'): string {
+  const lines = BIOME_ORDER.map(
+    (biome, index) => `    if (id < ${index + 0.5}) return ${tintVector(BIOME_TINT[biome][kind])};`,
+  );
+  return `  vec3 ${name}(float id) {\n${lines.join('\n')}\n    return ${tintVector(BIOME_TINT['meadow'][kind])};\n  }`;
+}
+
+const BIOME_GRASS_GLSL = biomeTintGlsl('biomeGrass', 'grass');
+const BIOME_FOLIAGE_GLSL = biomeTintGlsl('biomeFoliage', 'foliage');
 
 export const TERRAIN_VERTEX_SHADER = /* glsl */ `
   attribute float aAo;
@@ -146,6 +162,10 @@ export const TERRAIN_FRAGMENT_SHADER = /* glsl */ `
   const vec3 TINT_LIGHT = ${TINT_LIGHT};
   const vec3 TINT_WARM = ${TINT_WARM};
 
+  // Biome colours for the pack's greyscale grass and leaf masks.
+${BIOME_GRASS_GLSL}
+${BIOME_FOLIAGE_GLSL}
+
   varying vec2 vUv;
   varying vec3 vNormal;
   varying vec3 vWorldPos;
@@ -197,8 +217,13 @@ export const TERRAIN_FRAGMENT_SHADER = /* glsl */ `
     vec2 tileOrigin = vec2(column * uAtlasCell + uAtlasPad, row * uAtlasCell + uAtlasPad);
 
     // Per-block orientation: quarter turns and a mirror, from the block hash.
-    float jitterBucket = floor(vTile / 32.0 + 0.001);
-    float rest = vTile - jitterBucket * 32.0;
+    // Above the jitter bucket sit the biome index and the mask kind.
+    float maskKind = floor(vTile / 16384.0 + 0.001);
+    float restA = vTile - maskKind * 16384.0;
+    float biomeId = floor(restA / 1024.0 + 0.001);
+    float restB = restA - biomeId * 1024.0;
+    float jitterBucket = floor(restB / 32.0 + 0.001);
+    float rest = restB - jitterBucket * 32.0;
     float family = floor(rest / 8.0 + 0.001);
     float flags = rest - family * 8.0;
     float quarter = floor(flags + 0.001);
@@ -217,11 +242,20 @@ export const TERRAIN_FRAGMENT_SHADER = /* glsl */ `
 
     vec3 albedo = sampleColor.rgb;
 
+    // The pack ships grass tops and oak leaves as grey masks. The bake sets
+    // each mask to a linear mean of 0.25, so four times the mask is the full
+    // biome colour and the mask keeps its own light and dark pixels.
+    if (maskKind > 0.5) {
+      float maskLuma = dot(albedo, vec3(0.2126, 0.7152, 0.0722));
+      vec3 biomeColour = maskKind > 1.5 ? biomeFoliage(biomeId) : biomeGrass(biomeId);
+      albedo = biomeColour * (maskLuma * 4.0);
+    }
+
     // Slow meadow patches. Family 1 is turf, 2 is foliage, 3 is earth and
     // timber, so only the green surfaces take the full ramp.
     float tint = clamp(vWide + (jitterBucket / 31.0 - 0.5) * 0.3, 0.0, 1.0);
     // The pack art already varies per tile, so the wide tint stays gentle.
-    float tintStrength = family < 0.5 ? 0.0 : (family < 1.5 ? 0.18 : (family < 2.5 ? 0.13 : 0.08));
+    float tintStrength = family < 0.5 ? 0.0 : (family < 1.5 ? 0.15 : (family < 2.5 ? 0.12 : 0.08));
     vec3 tintColour = tint < 0.3333
       ? mix(TINT_DEEP, TINT_BASE, tint * 3.0)
       : (tint < 0.6667
