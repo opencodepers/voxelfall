@@ -1,9 +1,10 @@
 /**
- * Deterministic procedural texture atlas - phase 2.
+ * Deterministic procedural texture atlas - phase 2, retuned for clean tiling.
  *
  * Every pixel is painted here from src/art/palette.ts. No image files, no
- * network requests. Tiles are 16x16 in 20x20 cells (2 px gutter). Gutter pixels
- * copy the tile edge, and the shader insets UVs by half a texel.
+ * network requests. Tiles are 16x16 in 32x32 cells (8 px gutter). Gutter pixels
+ * copy the tile edge, mip levels are built per cell, and the shader insets UVs
+ * by half a texel. No tile draws a border, so block edges leave no line.
  */
 
 import { paletteRgb, type PaletteKey } from './palette';
@@ -14,9 +15,12 @@ import {
   ATLAS_ROWS,
   ATLAS_TILE_KEYS,
   ATLAS_WIDTH,
+  BASE_TILE_KEYS,
   TILE_PADDING,
   TILE_SIZE,
+  baseTileKey,
   tileOrigin,
+  variantOfKey,
   type TileKey,
 } from './atlas-layout';
 import type { TextureAtlasSource, TextureKey, TextureTile } from '../contracts';
@@ -35,7 +39,10 @@ function clamp(value: number, min: number, max: number): number {
 class TilePainter {
   readonly pixels = new Uint8Array(TILE_SIZE * TILE_SIZE * 4);
 
-  constructor(readonly seed: number) {}
+  constructor(
+    readonly seed: number,
+    readonly variant = 0,
+  ) {}
 
   clear(): void {
     this.pixels.fill(0);
@@ -58,7 +65,9 @@ class TilePainter {
   }
 
   rng(x: number, y: number, salt = 0): number {
-    return hash2(x, y, this.seed + salt * 977);
+    // The variant number is part of the noise seed: every variant is a new
+    // draw of the same recipe, so no two variants repeat.
+    return hash2(x, y, this.seed + salt * 977 + this.variant * 7717);
   }
 
   speckle(key: PaletteKey, chance: number, salt = 1): void {
@@ -66,16 +75,6 @@ class TilePainter {
       for (let x = 0; x < TILE_SIZE; x += 1) {
         if (this.rng(x, y, salt) < chance) this.set(x, y, key);
       }
-    }
-  }
-
-  /** Lighter top-left edge, darker bottom-right edge: one light for all art. */
-  bevel(light: PaletteKey, dark: PaletteKey): void {
-    for (let i = 0; i < TILE_SIZE; i += 1) {
-      this.set(i, 0, light);
-      this.set(0, i, light);
-      this.set(i, TILE_SIZE - 1, dark);
-      this.set(TILE_SIZE - 1, i, dark);
     }
   }
 
@@ -102,10 +101,9 @@ const grassTop: Paint = (p) => {
       else if (n < 0.22) p.set(x, y, 'grassDeep');
     }
   }
-  p.bevel('fern', 'grassDeep');
-  for (let i = 0; i < 9; i += 1) {
-    const x = 1 + Math.floor(p.rng(i, 5, 2) * 14);
-    const y = 1 + Math.floor(p.rng(i, 7, 3) * 14);
+  for (let i = 0; i < 7; i += 1) {
+    const x = 2 + Math.floor(p.rng(i, 5, 2) * 12);
+    const y = 2 + Math.floor(p.rng(i, 7, 3) * 12);
     p.set(x, y, 'grassBright');
     p.set(x, y + 1, 'grass');
   }
@@ -121,8 +119,6 @@ const grassSide: Paint = (p) => {
     }
   }
   p.pebbles('gravel', 4, 8);
-  p.set(0, 0, 'fern');
-  p.set(15, 15, 'soilDeep');
 };
 
 const soil: Paint = (p) => {
@@ -130,7 +126,6 @@ const soil: Paint = (p) => {
   p.speckle('soilDeep', 0.2, 9);
   p.speckle('sand', 0.06, 10);
   p.pebbles('gravel', 3, 11);
-  p.bevel('sand', 'soilDeep');
 };
 
 const stone: Paint = (p) => {
@@ -144,30 +139,28 @@ const stone: Paint = (p) => {
       p.set(x + (s % 2), y + s, 'stoneDeep');
     }
   }
-  p.bevel('stoneLight', 'stoneDeep');
 };
 
 const basalt: Paint = (p) => {
   p.fill('stoneDeep');
   p.speckle('stone', 0.2, 16);
   p.speckle('slate', 0.15, 17);
-  for (let x = 0; x < 16; x += 1) {
-    p.set(x, 7, 'slate');
-    p.set((x + 7) % 16, 12, 'void');
+  for (let i = 0; i < 5; i += 1) {
+    const x = 1 + Math.floor(p.rng(i, 4, 16) * 10);
+    const y = 2 + Math.floor(p.rng(i, 5, 17) * 11);
+    for (let s = 0; s < 4; s += 1) p.set(x + s, y, s % 2 === 0 ? 'slate' : 'void');
   }
-  p.bevel('stone', 'void');
 };
 
 const sand: Paint = (p) => {
   p.fill('sand');
   p.speckle('sandLight', 0.24, 18);
   p.speckle('stoneLight', 0.03, 19);
-  for (let y = 3; y < 16; y += 4) {
+  for (let y = 2; y < 16; y += 4) {
     for (let x = 0; x < 16; x += 1) {
       if (p.rng(x, y, 20) > 0.5) p.set(x, y, 'sandLight');
     }
   }
-  p.bevel('sandLight', 'stoneLight');
 };
 
 const sandstone: Paint = (p) => {
@@ -178,10 +171,11 @@ const sandstone: Paint = (p) => {
       else if (p.rng(x, y, 22) > 0.9) p.set(x, y, 'soilDeep');
     }
   }
-  for (const y of [0, 5, 10, 15]) {
-    for (let x = 0; x < 16; x += 1) p.set(x, y, y === 0 ? 'sandLight' : 'stoneLight');
+  for (const y of [3, 8, 13]) {
+    for (let x = 0; x < 16; x += 1) {
+      if (p.rng(x, y, 23) > 0.25) p.set(x, y, 'stoneLight');
+    }
   }
-  p.bevel('sandLight', 'soilDeep');
 };
 
 const snow: Paint = (p) => {
@@ -194,7 +188,6 @@ const snow: Paint = (p) => {
     p.set(x, y, 'paper');
     p.set(x + 1, y, 'chalk');
   }
-  p.bevel('paper', 'snowShadow');
 };
 
 const snowSide: Paint = (p) => {
@@ -207,7 +200,6 @@ const snowSide: Paint = (p) => {
     }
   }
   p.pebbles('gravel', 3, 29);
-  p.bevel('paper', 'soilDeep');
 };
 
 const gravel: Paint = (p) => {
@@ -215,22 +207,22 @@ const gravel: Paint = (p) => {
   p.pebbles('stoneLight', 8, 30);
   p.pebbles('stoneDeep', 7, 31);
   p.speckle('sand', 0.08, 32);
-  p.bevel('stoneLight', 'stoneDeep');
 };
 
 const bark: Paint = (p) => {
   p.fill('bark');
-  for (let x = 0; x < 16; x += 1) {
-    if (p.rng(x, 0, 33) > 0.62) {
-      for (let y = 0; y < 16; y += 1) {
-        p.set(x, y, p.rng(x, y, 34) > 0.4 ? 'barkDeep' : 'bark');
-      }
+  // Short vertical ridges, never a full-height stripe: a stripe at a tile edge
+  // would draw a line on every log.
+  for (let i = 0; i < 7; i += 1) {
+    const x = 1 + Math.floor(p.rng(i, 1, 33) * 13);
+    const y = Math.floor(p.rng(i, 2, 34) * 10);
+    const height = 4 + Math.floor(p.rng(i, 3, 35) * 6);
+    for (let s = 0; s < height; s += 1) {
+      p.set(x, y + s, p.rng(x, y + s, 36) > 0.45 ? 'barkDeep' : 'bark');
+      if (p.rng(i, s, 37) > 0.6) p.set(x + 1, y + s, 'barkDeep');
     }
   }
-  p.set(1, 0, 'sand');
-  p.set(1, 1, 'sand');
-  for (let y = 0; y < 16; y += 1) p.set(14, y, 'barkDeep');
-  p.bevel('sand', 'barkDeep');
+  p.speckle('sand', 0.03, 38);
 };
 
 const cherryBark: Paint = (p) => {
@@ -242,9 +234,6 @@ const cherryBark: Paint = (p) => {
     }
   }
   p.speckle('blossomDeep', 0.035, 36);
-  p.set(1, 0, 'paper');
-  p.set(0, 1, 'paper');
-  p.bevel('paper', 'gravel');
 };
 
 const planks: Paint = (p) => {
@@ -255,29 +244,27 @@ const planks: Paint = (p) => {
       if (p.rng(x, y, 38) > 0.9) p.set(x, y, 'sand');
     }
   }
-  for (const y of [0, 5, 10, 15]) {
+  // Grooves stay off the tile edge: no drawn border between blocks.
+  for (const y of [3, 8, 13]) {
     for (let x = 0; x < 16; x += 1) p.set(x, y, 'barkDeep');
   }
   for (const [x, y] of [
-    [3, 3],
-    [12, 8],
-    [7, 12],
+    [3, 5],
+    [12, 10],
+    [7, 1],
   ] as const) {
     p.set(x, y, 'stoneLight');
   }
-  p.set(5, 1, 'barkDeep');
-  p.set(5, 2, 'barkDeep');
-  p.set(11, 6, 'barkDeep');
-  p.set(11, 7, 'barkDeep');
-  p.bevel('sand', 'barkDeep');
+  p.set(5, 4, 'barkDeep');
+  p.set(5, 5, 'barkDeep');
+  p.set(11, 9, 'barkDeep');
+  p.set(11, 10, 'barkDeep');
 };
 
 const leaves: Paint = (p) => {
   p.clear();
   for (let y = 0; y < 16; y += 1) {
     for (let x = 0; x < 16; x += 1) {
-      const edge = x === 0 || y === 0 || x === 15 || y === 15;
-      if (edge && p.rng(x, y, 39) < 0.4) continue;
       if (p.rng(x, y, 39) < 0.13) continue;
       const patch = p.rng(Math.floor(x / 4), Math.floor(y / 4), 40);
       const fleck = p.rng(x, y, 41);
@@ -294,8 +281,6 @@ const cherryLeaves: Paint = (p) => {
   p.clear();
   for (let y = 0; y < 16; y += 1) {
     for (let x = 0; x < 16; x += 1) {
-      const edge = x === 0 || y === 0 || x === 15 || y === 15;
-      if (edge && p.rng(x, y, 43) < 0.38) continue;
       if (p.rng(x, y, 43) < 0.12) continue;
       const patch = p.rng(Math.floor(x / 4), Math.floor(y / 4), 44);
       const fleck = p.rng(x, y, 45);
@@ -380,7 +365,6 @@ const lava: Paint = (p) => {
     p.set(x + 1, y, 'ember');
     p.set(x, y + 1, 'ember');
   }
-  p.bevel('ember', 'void');
 };
 
 const torch: Paint = (p) => {
@@ -403,23 +387,34 @@ const torch: Paint = (p) => {
   p.set(9, 5, 'emberDeep');
 };
 
+/**
+ * Wildflowers: four small tufts with gaps, thin one-pixel stems and tiny
+ * blossoms, so the block face never reads as one big sprite blob.
+ */
 const wildflowers: Paint = (p) => {
   p.clear();
-  for (let i = 0; i < 14; i += 1) {
-    const x = 2 + Math.floor(p.rng(i, 1, 56) * 12);
-    const h = 4 + Math.floor(p.rng(i, 2, 57) * 8);
-    for (let y = 15; y > 15 - h; y -= 1) {
-      p.set(x, y, p.rng(x, y, 58) > 0.7 ? 'leafLight' : 'grass');
+  for (let i = 0; i < 4; i += 1) {
+    const stemX = 2 + Math.floor(p.rng(i, 1, 56) * 12);
+    const height = 6 + Math.floor(p.rng(i, 2, 57) * 5);
+    for (let s = 0; s < height; s += 1) {
+      const y = 15 - s;
+      const bend = s > height * 0.6 && p.rng(i, s, 58) > 0.5 ? 1 : 0;
+      p.set(stemX + bend, y, s > height - 3 ? 'leafLight' : 'grass');
+      if (s === Math.floor(height * 0.4) && p.rng(i, s, 59) > 0.45) {
+        p.set(stemX + 1, y, 'grass');
+      }
     }
+    const topY = 15 - height;
+    const topX = stemX + (p.rng(i, 3, 60) > 0.5 ? 1 : 0);
     if (i % 3 === 0) {
-      p.set(x, 15 - h, 'blossom');
-      p.set(x + 1, 15 - h, 'blossomLight');
-      p.set(x, 14 - h, 'petal');
+      p.set(topX, topY, 'blossomLight');
+      p.set(topX + 1, topY, 'blossom');
+      p.set(topX, topY - 1, 'petal');
     } else if (i % 3 === 1) {
-      p.set(x, 15 - h, 'sunGold');
-      p.set(x + 1, 15 - h, 'emberLight');
+      p.set(topX, topY, 'sunGold');
     } else {
-      p.set(x, 15 - h, 'paper');
+      p.set(topX, topY, 'emberLight');
+      p.set(topX, topY - 1, 'paper');
     }
   }
 };
@@ -433,8 +428,6 @@ const mossStone: Paint = (p) => {
       if (y < depth) p.set(x, y, p.rng(x, y, 61) > 0.7 ? 'grassBright' : p.rng(x, y, 62) > 0.4 ? 'grass' : 'grassDeep');
     }
   }
-  p.set(0, 0, 'fern');
-  p.bevel('stoneLight', 'stoneDeep');
 };
 
 const emberOre: Paint = (p) => {
@@ -449,7 +442,6 @@ const emberOre: Paint = (p) => {
     p.set(x + 1, y + 1, 'emberLight');
     p.set(x, y + 2, 'emberDeep');
   }
-  p.bevel('stoneLight', 'stoneDeep');
 };
 
 const coalOre: Paint = (p) => {
@@ -463,7 +455,6 @@ const coalOre: Paint = (p) => {
     p.set(x, y + 1, 'shadow');
     p.set(x + 1, y + 1, 'void');
   }
-  p.bevel('stoneLight', 'stoneDeep');
 };
 
 const ironOre: Paint = (p) => {
@@ -477,7 +468,6 @@ const ironOre: Paint = (p) => {
     p.set(x, y + 1, 'sand');
     p.set(x + 1, y + 1, 'emberDeep');
   }
-  p.bevel('stoneLight', 'stoneDeep');
 };
 
 const bedrock: Paint = (p) => {
@@ -485,7 +475,6 @@ const bedrock: Paint = (p) => {
   p.pebbles('slate', 8, 72);
   p.pebbles('void', 7, 73);
   p.speckle('stone', 0.08, 74);
-  p.bevel('slate', 'void');
 };
 
 const cactusSide: Paint = (p) => {
@@ -500,7 +489,6 @@ const cactusSide: Paint = (p) => {
     p.set(x, y, 'paper');
     p.set(x, y + 1, 'leafLight');
   }
-  p.bevel('leafLight', 'leafDeep');
 };
 
 const cactusTop: Paint = (p) => {
@@ -570,7 +558,85 @@ function blitTile(image: Uint8Array, painter: TilePainter, cellX: number, cellY:
   }
 }
 
+export interface AtlasMipLevel {
+  readonly data: Uint8Array;
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * Mip chain built cell by cell. Every level only averages pixels inside one
+ * cell, so a neighbouring tile can never bleed into an edge, at any level.
+ */
+function buildAtlasMips(
+  image: Uint8Array,
+  width: number,
+  height: number,
+  cell: number,
+): AtlasMipLevel[] {
+  const levels: AtlasMipLevel[] = [];
+  let source = image;
+  let sourceWidth = width;
+  let sourceHeight = height;
+  let sourceCell = cell;
+
+  while (sourceCell > 1 && sourceWidth % 2 === 0 && sourceHeight % 2 === 0) {
+    const nextWidth = sourceWidth / 2;
+    const nextHeight = sourceHeight / 2;
+    const nextCell = sourceCell / 2;
+    const next = new Uint8Array(nextWidth * nextHeight * 4);
+    const columns = Math.floor(sourceWidth / sourceCell);
+    const rows = Math.floor(sourceHeight / sourceCell);
+
+    for (let row = 0; row < rows; row += 1) {
+      for (let column = 0; column < columns; column += 1) {
+        for (let y = 0; y < nextCell; y += 1) {
+          for (let x = 0; x < nextCell; x += 1) {
+            const samples = [
+              [column * sourceCell + x * 2, row * sourceCell + y * 2],
+              [column * sourceCell + x * 2 + 1, row * sourceCell + y * 2],
+              [column * sourceCell + x * 2, row * sourceCell + y * 2 + 1],
+              [column * sourceCell + x * 2 + 1, row * sourceCell + y * 2 + 1],
+            ] as const;
+            let r = 0;
+            let g = 0;
+            let b = 0;
+            let a = 0;
+            let weight = 0;
+            for (const [sx, sy] of samples) {
+              const offset = (sx + sy * sourceWidth) * 4;
+              const alpha = source[offset + 3] ?? 0;
+              r += (source[offset] ?? 0) * alpha;
+              g += (source[offset + 1] ?? 0) * alpha;
+              b += (source[offset + 2] ?? 0) * alpha;
+              a += alpha;
+              weight += 1;
+            }
+            const target = ((column * nextCell + x) + (row * nextCell + y) * nextWidth) * 4;
+            if (a > 0) {
+              next[target] = Math.round(r / a);
+              next[target + 1] = Math.round(g / a);
+              next[target + 2] = Math.round(b / a);
+            }
+            next[target + 3] = Math.round(a / weight);
+          }
+        }
+      }
+    }
+
+    levels.push({ data: next, width: nextWidth, height: nextHeight });
+    source = next;
+    sourceWidth = nextWidth;
+    sourceHeight = nextHeight;
+    sourceCell = nextCell;
+  }
+
+  return levels;
+}
+
 export interface BuiltAtlas extends TextureAtlasSource {
+  /** Mip levels below level 0, each built inside its own cell. */
+  readonly mipmaps: readonly AtlasMipLevel[];
   previewUrl(key: TextureKey, scale?: number): string;
 }
 
@@ -579,10 +645,12 @@ export function buildAtlas(): BuiltAtlas {
   const tiles: TextureTile[] = [];
 
   ATLAS_TILE_KEYS.forEach((key, index) => {
-    const painter = new TilePainter(index * 131 + 17);
-    PAINTERS[key](painter);
+    const base = baseTileKey(key) as TileKey;
+    const baseIndex = BASE_TILE_KEYS.indexOf(base);
+    const painter = new TilePainter(baseIndex * 131 + 17, variantOfKey(key));
+    PAINTERS[base](painter);
     // Water is the one see-through block face in the single terrain material.
-    if (key === 'water') {
+    if (base === 'water') {
       for (let alpha = 3; alpha < painter.pixels.length; alpha += 4) {
         painter.pixels[alpha] = Math.round((painter.pixels[alpha] ?? 255) * 0.8);
       }
@@ -601,6 +669,7 @@ export function buildAtlas(): BuiltAtlas {
   imageData.data.set(image);
   context.putImageData(imageData, 0, 0);
 
+  const mips = buildAtlasMips(image, ATLAS_WIDTH, ATLAS_HEIGHT, ATLAS_CELL);
   const previewCache = new Map<string, string>();
   const byKey = new Map(tiles.map((entry) => [entry.key, entry]));
 
@@ -614,6 +683,7 @@ export function buildAtlas(): BuiltAtlas {
     rows: ATLAS_ROWS,
     tiles,
     canvas,
+    mipmaps: mips,
     previewUrl(key: TextureKey, scale = 4): string {
       const cached = previewCache.get(`${key}:${scale}`);
       if (cached) return cached;
