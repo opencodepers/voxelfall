@@ -68,16 +68,23 @@ export const SKY_FRAGMENT_SHADER = /* glsl */ `
   void main() {
     vec3 direction = normalize(vDirection);
     float height = max(direction.y, 0.0);
-    vec3 sky = mix(uHorizon, uZenith, pow(clamp(height, 0.0, 1.0), 0.44));
+    // Three stops, not two: a straight cream-to-blue lerp goes grey in the
+    // middle. The cream hugs the horizon, a pale warm blue takes the middle
+    // and the deeper blue sits overhead.
+    float h = clamp(height, 0.0, 1.0);
+    vec3 lowSky = mix(uHorizon, uZenith, 0.75);
+    vec3 sky = mix(mix(uHorizon, lowSky, smoothstep(0.0, 0.1, h)), uZenith, smoothstep(0.1, 0.6, h));
 
-    // Warm haze lying on the horizon at dawn and dusk.
-    float haze = pow(1.0 - clamp(height, 0.0, 1.0), 7.0);
-    sky = mix(sky, mix(uHorizon, uSunColor, 0.22), haze * (0.12 + uSunset * 0.45));
+    // Wide warm band, not a hard line: the cream horizon reaches about thirty
+    // degrees up and fades into the blue without an edge.
+    float band = pow(1.0 - clamp(height, 0.0, 1.0), 2.4);
+    sky = mix(sky, mix(uHorizon, uSunColor, 0.1 + uSunset * 0.3), band * (0.32 + uSunset * 0.4));
 
     float sunDot = max(dot(direction, uSunDir), 0.0);
     float disc = smoothstep(0.9989, 0.99945, sunDot);
-    float glow = pow(sunDot, 18.0) * 0.17 * (0.5 + uSunset) + pow(sunDot, 150.0) * 0.34;
-    sky += uSunColor * (disc * 2.1 + glow) * (1.0 - uNight * 0.65);
+    // A broad halo near the sun ties the sky to the directional light.
+    float glow = pow(sunDot, 3.5) * 0.09 + pow(sunDot, 18.0) * 0.15 * (0.5 + uSunset) + pow(sunDot, 150.0) * 0.3;
+    sky += uSunColor * (disc * 1.9 + glow) * (1.0 - uNight * 0.65);
     sky += uMoonColor * disc * 0.85 * (1.0 - uNight);
 
     // A readable moon opposite the sun at night.
@@ -96,10 +103,12 @@ export const SKY_FRAGMENT_SHADER = /* glsl */ `
       if (uStyle > 2.5) planeUv = floor(planeUv * 22.0) / 22.0;
       float lowCloud = fbm(planeUv * 0.78 + drift);
       float highCloud = fbm(planeUv * 1.55 - drift * 1.7 + 4.1);
-      float cutLow = mix(0.55, 0.4, uCloudCover);
+      float cutLow = mix(0.68, 0.52, uCloudCover);
       float coverageLow = smoothstep(cutLow, cutLow + 0.14, lowCloud);
       float coverageHigh = smoothstep(0.61, 0.76, highCloud) * 0.55;
-      coverageLow *= smoothstep(0.0, 0.12, direction.y) * (1.0 - smoothstep(0.6, 0.98, direction.y));
+      // Ramp the cloud in over the first degrees instead of clipping it into a
+      // hard band across the sky.
+      coverageLow *= smoothstep(0.0, 0.22, direction.y) * (1.0 - smoothstep(0.7, 0.99, direction.y));
       coverageHigh *= smoothstep(0.05, 0.2, direction.y) * (1.0 - smoothstep(0.5, 0.9, direction.y));
       coverageLow *= mix(1.0, 0.62, uNight);
       coverageHigh *= mix(1.0, 0.5, uNight);
@@ -107,12 +116,15 @@ export const SKY_FRAGMENT_SHADER = /* glsl */ `
       coverageLow *= 1.0 - sunGap * 0.72;
       coverageHigh *= 1.0 - sunGap * 0.55;
 
-      vec3 cloudLight = uCloudColor * (0.46 + 0.46 * smoothstep(cutLow, cutLow + 0.22, lowCloud));
+      // Bright warm cloud, not grey smoke: the base sits high and the bank
+      // near the horizon keeps the cream of the sky instead of going brown.
+      vec3 cloudLight = uCloudColor * (0.88 + 0.26 * smoothstep(cutLow, cutLow + 0.22, lowCloud));
       cloudLight = mix(cloudLight, uSunColor, uSunset * 0.5 * (1.0 - direction.y));
       cloudLight *= mix(1.0, uNight, 0.82);
-      cloudLight = mix(cloudLight, uHorizon * 0.85, (1.0 - smoothstep(0.0, 0.12, direction.y)) * 0.35);
-      sky = mix(sky, cloudLight, coverageLow * 0.72);
-      sky = mix(sky, cloudLight * 1.04, coverageHigh * 0.45);
+      cloudLight = mix(cloudLight, uHorizon, (1.0 - smoothstep(0.0, 0.12, direction.y)) * 0.3);
+      cloudLight = mix(cloudLight, uSunColor, 0.35);
+      sky = mix(sky, cloudLight, coverageLow * 0.6);
+      sky = mix(sky, cloudLight * 1.04, coverageHigh * 0.35);
     }
 
     // Stars: clipped at the horizon, hidden by day and by thick cloud.
