@@ -220,7 +220,8 @@ export const TERRAIN_FRAGMENT_SHADER = /* glsl */ `
     // Slow meadow patches. Family 1 is turf, 2 is foliage, 3 is earth and
     // timber, so only the green surfaces take the full ramp.
     float tint = clamp(vWide + (jitterBucket / 31.0 - 0.5) * 0.3, 0.0, 1.0);
-    float tintStrength = family < 0.5 ? 0.0 : (family < 1.5 ? 0.3 : (family < 2.5 ? 0.18 : 0.1));
+    // The pack art already varies per tile, so the wide tint stays gentle.
+    float tintStrength = family < 0.5 ? 0.0 : (family < 1.5 ? 0.18 : (family < 2.5 ? 0.13 : 0.08));
     vec3 tintColour = tint < 0.3333
       ? mix(TINT_DEEP, TINT_BASE, tint * 3.0)
       : (tint < 0.6667
