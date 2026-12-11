@@ -1,16 +1,18 @@
 /**
- * Fixed-quality capture: spawn and river frames.
+ * Fixed-quality capture: spawn, river and cliff frames.
  *
  * Every frame is taken at one preset with the adaptive stepper off, so the
  * picture is the real look and not the software renderer's fallback. The game
  * builds the whole ring on a loading screen, so ready() means the ring is built.
  *
+ * Spots come from tools/check/find-spots.mjs, written once to spots.json, so
+ * the harness never scans the world.
+ *
  * Usage: npm run build && node tools/capture/shots.mjs [seed] [preset]
- *        node tools/capture/shots.mjs 36657 high
  */
 
 import { spawn } from 'node:child_process';
-import { mkdirSync, existsSync } from 'node:fs';
+import { mkdirSync, existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -21,6 +23,8 @@ const port = 4174;
 const seed = process.argv[2] ?? '36657';
 const preset = process.argv[3] ?? 'high';
 const libs = process.env.VF_CHROME_LIBS ?? '/tmp/chrome-libs';
+const spotsPath = join(here, 'spots.json');
+const spots = existsSync(spotsPath) ? JSON.parse(readFileSync(spotsPath, 'utf8')) : null;
 
 /** Chunks in a full ring at this radius, using the manager's own test. */
 const RADIUS = { potato: 4, low: 7, high: 12, ultra: 14 }[preset] ?? 12;
@@ -102,7 +106,7 @@ try {
     await input.click({ clickCount: 3 });
     await input.type(String(seed));
   }
-  // The game now has a load phase: ready() means the whole ring is built.
+  // The game has a load phase: ready() means the whole ring is built.
   const fillStart = Date.now();
   await page.click('[data-action="play"]');
   await page.waitForFunction(() => window.__vf && window.__vf.ready(), { timeout: 180000 });
@@ -123,55 +127,49 @@ try {
   await grab('10-spawn-high');
 
   const surfaceAt = (x, z) => page.evaluate((p) => window.__vf.surface(p.x, p.z), { x, z });
+  const stand = async (eye, aim) => {
+    await page.evaluate((p) => {
+      window.__vf.teleport(p.x, p.y, p.z);
+      window.__vf.look(0, 0);
+    }, eye);
+    await page.evaluate((a) => window.__vf.look(a.yaw, a.pitch), aim);
+    await sleep(4000);
+  };
 
-  // River: the densest water cell, then the channel direction from the water
-  // around it, then a dry bank 25 blocks back along that direction.
-  const water = await page.evaluate((sp) => window.__vf.findBlocks(['brine'], sp.x, sp.z, 90), info);
-  const density = (hit) =>
-    water.filter((o) => Math.abs(o.x - hit.x) <= 2 && Math.abs(o.z - hit.z) <= 2).length;
-  // Keep the river away from the lake: the densest water is usually the lake.
-  const cells = new Map();
-  for (const hit of water) {
-    const key = `${Math.round(hit.x / 32)},${Math.round(hit.z / 32)}`;
-    const cell = cells.get(key) ?? { x: 0, z: 0, n: 0 };
-    cell.x += hit.x;
-    cell.z += hit.z;
-    cell.n += 1;
-    cells.set(key, cell);
-  }
-  const biggest = [...cells.values()].sort((a, b) => b.n - a.n)[0];
-  const lake = biggest ? { x: biggest.x / biggest.n, z: biggest.z / biggest.n } : null;
-  const away = lake ? water.filter((hit) => Math.hypot(hit.x - lake.x, hit.z - lake.z) > 70) : water;
-  const centre = away.reduce((best, hit) => (density(hit) > density(best) ? hit : best), away[0]);
-  if (centre) {
-    const near = water.filter((o) => Math.hypot(o.x - centre.x, o.z - centre.z) <= 14);
-    const sum = near.reduce((acc, o) => ({ x: acc.x + o.x - centre.x, z: acc.z + o.z - centre.z }), { x: 0, z: 0 });
-    const length = Math.hypot(sum.x, sum.z) || 1;
-    const along = { x: sum.x / length, z: sum.z / length };
-    console.log(`[shots] river centre ${centre.x},${centre.z} along ${along.x.toFixed(2)},${along.z.toFixed(2)}`);
-
+  // River: bank 25 blocks back along the channel, 12 up, looking along the water.
+  const river = spots?.river;
+  if (river) {
+    const along = { x: river.alongX ?? 1, z: river.alongZ ?? 0 };
     let eye = null;
     for (const sign of [1, -1]) {
       for (let back = 25; back <= 40 && !eye; back += 5) {
-        const x = Math.round(centre.x + along.x * back * sign);
-        const z = Math.round(centre.z + along.z * back * sign);
+        const x = Math.round(river.x + along.x * back * sign);
+        const z = Math.round(river.z + along.z * back * sign);
         const surface = await surfaceAt(x, z);
         if (surface >= 28) eye = { x, z, y: surface + 12 };
       }
       if (eye) break;
     }
     if (eye) {
-      await page.evaluate((p) => {
-        window.__vf.teleport(p.x, p.y, p.z);
-        window.__vf.look(0, 0);
-      }, eye);
-      const aim = lookAt(eye, { x: centre.x, y: 26.5, z: centre.z });
-      await page.evaluate((a) => window.__vf.look(a.yaw, a.pitch), aim);
-      await sleep(4000);
+      await stand(eye, lookAt(eye, { x: river.x, y: 26.5, z: river.z }));
       await grab('11-river');
     } else {
       console.log('[shots] no dry bank along the channel');
     }
+  }
+
+  // Cliff: stand on the low ground outside the face, a few blocks further back.
+  const cliff = spots?.cliff;
+  if (cliff && cliff.lowX !== undefined) {
+    const outX = Math.sign(cliff.lowX - cliff.x) || 0;
+    const outZ = Math.sign(cliff.lowZ - cliff.z) || 1;
+    const x = Math.round(cliff.lowX + outX * 10);
+    const z = Math.round(cliff.lowZ + outZ * 10);
+    const ground = await surfaceAt(x, z);
+    const eye = { x, z, y: Math.max(ground, cliff.lowY) + 2.5 };
+    console.log(`[shots] cliff ${cliff.x},${cliff.z} step ${cliff.step} eye ${x},${eye.y.toFixed(0)},${z}`);
+    await stand(eye, lookAt(eye, { x: cliff.x, y: cliff.lowY + cliff.step / 2, z: cliff.z }));
+    await grab('13-cliff');
   }
 } finally {
   await browser.close();
