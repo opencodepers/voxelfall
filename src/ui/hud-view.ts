@@ -47,6 +47,7 @@ export class HudView {
   private readonly clockElement: HTMLElement;
   private readonly positionElement: HTMLElement;
   private readonly biomeElement: HTMLElement;
+  private readonly weatherElement: HTMLElement;
   private readonly toolElement: HTMLElement;
   private readonly modeElement: HTMLElement;
   private readonly noticeElement: HTMLElement;
@@ -71,6 +72,7 @@ export class HudView {
         <div><span>TIME</span><b data-clock>06:00</b></div>
         <div><span>POS</span><b data-pos>0 · 0 · 0</b></div>
         <div><span>BIOME</span><b data-biome>MEADOW</b></div>
+        <div><span>WEATHER</span><b data-weather>CLEAR</b></div>
         <div><span>TOOL</span><b data-tool>HAND</b></div>
         <div><span>MODE</span><b data-mode>WALK</b></div>
         <div><span>HP</span><b data-health>20</b></div>
@@ -90,13 +92,14 @@ export class HudView {
     const clock = element.querySelector<HTMLElement>('[data-clock]');
     const position = element.querySelector<HTMLElement>('[data-pos]');
     const biome = element.querySelector<HTMLElement>('[data-biome]');
+    const weather = element.querySelector<HTMLElement>('[data-weather]');
     const tool = element.querySelector<HTMLElement>('[data-tool]');
     const mode = element.querySelector<HTMLElement>('[data-mode]');
     const health = element.querySelector<HTMLElement>('[data-health]');
     const notice = element.querySelector<HTMLElement>('.vf-hud__notice');
     const held = element.querySelector<HTMLDivElement>('[data-held]');
     const heldImage = held?.querySelector('img') ?? null;
-    if (!hotbarHost || !fps || !triangles || !chunks || !seed || !clock || !position || !biome || !tool || !mode || !health || !notice || !held || !heldImage) {
+    if (!hotbarHost || !fps || !triangles || !chunks || !seed || !clock || !position || !biome || !weather || !tool || !mode || !health || !notice || !held || !heldImage) {
       throw new Error('HUD markup is incomplete.');
     }
 
@@ -114,6 +117,7 @@ export class HudView {
     this.clockElement = clock;
     this.positionElement = position;
     this.biomeElement = biome;
+    this.weatherElement = weather;
     this.toolElement = tool;
     this.modeElement = mode;
     this.healthElement = health;
@@ -152,6 +156,11 @@ export class HudView {
   setPosition(position: Vec3, biome: string): void {
     this.positionElement.textContent = `${Math.floor(position.x)} · ${Math.floor(position.y)} · ${Math.floor(position.z)}`;
     this.biomeElement.textContent = biome.toUpperCase();
+  }
+
+  /** One short word for the weather line: CLEAR, CLOUDY, RAIN or STORM. */
+  setWeather(label: string): void {
+    this.weatherElement.textContent = label.toUpperCase();
   }
 
   setTool(tool: ToolKind): void {
