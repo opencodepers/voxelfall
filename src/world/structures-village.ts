@@ -8,6 +8,7 @@ import { BlockIds } from './blocks';
 import { getBlockOrAir, lantern, plant, preparePlot, put } from './structures-build';
 import { PLOT_PAD, buildHouse, frontEdge, houseExtents } from './structures-house';
 import { SOLO_HOUSE, VILLAGE_HOUSES } from './structures-plans';
+import { buildPlazaLife } from './structures-plaza';
 import {
   buildBridge,
   buildSeasideRuin,
@@ -98,7 +99,10 @@ function buildVillage(chunk: ChunkData, site: StructureSite, query: StructureTer
 
   // A single lit well stone in the middle, flush with the plaza floor so no
   // door path has to climb it.
-  put(chunk, site.x, plazaY + 1, site.z, BlockIds.glowshard);
+  put(chunk, site.x, plazaY, site.z, BlockIds.glowshard);
+
+  // The campfire, the well and its lantern sit inside the plaza floor.
+  buildPlazaLife(chunk, site.x, plazaY, site.z);
 
   for (const plan of VILLAGE_HOUSES) {
     const houseX = site.x + plan.dx;
