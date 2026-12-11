@@ -54,6 +54,22 @@ export class ChunkStreamer {
   private busyUpload = 0;
   private dispatchWait = 0;
   private columns = 0;
+  // Are the browser's own frames being withheld during the ring?
+  private frameMean = 0;
+  private frameWorst = 0;
+  // One ring per manager: the promise in flight, the stage it is on, and the
+  // counters that show whether a second ring ever tried to start.
+  private ringPromise: Promise<void> | null = null;
+  private ringDone = 0;
+  private ringStage = 'idle';
+  private readyOnce = false;
+  private ringsStarted = 0;
+  private ringsFinished = 0;
+  private ringsAbandoned = 0;
+  private tickResolve: (() => void) | null = null;
+  /** A message-channel port, used as a tick that background tabs do not clamp. */
+  private readonly tickPort: MessageChannel | null =
+    typeof MessageChannel === 'undefined' ? null : new MessageChannel();
 
   constructor(
     private readonly pool: ChunkWorkerPool,
@@ -159,6 +175,31 @@ export class ChunkStreamer {
     this.busyMesh = 0;
     this.busyUpload = 0;
     this.dispatchWait = 0;
+    this.frameMean = 0;
+    this.frameWorst = 0;
+    if (this.tickPort) {
+      this.tickPort.port1.onmessage = () => {
+        const resume = this.tickResolve;
+        this.tickResolve = null;
+        resume?.();
+      };
+    }
+    // Sample the browser's frame interval for the whole ring, so a withheld
+    // tick shows as a large gap instead of an unexplained wait.
+    let sampled = 0;
+    let sum = 0;
+    let last = performance.now();
+    let sampling = true;
+    const sample = (): void => {
+      const now = performance.now();
+      const gap = now - last;
+      last = now;
+      sampled += 1;
+      sum += gap;
+      this.frameWorst = Math.max(this.frameWorst, gap);
+      if (sampling) requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
     const limit = Math.max(3, this.pool.workerCount * IN_FLIGHT_PER_WORKER);
     let ready = 0;
     onProgress(0, 0, total);
@@ -177,6 +218,8 @@ export class ChunkStreamer {
       limit,
       () => {
         ready += 1;
+        this.ringDone = ready;
+        this.ringStage = 'meshing';
         onProgress(Math.min(1, ready / Math.max(1, total)), ready, total);
       },
     );
@@ -199,25 +242,73 @@ export class ChunkStreamer {
           this.busyUpload += ms;
         },
       );
-      await new Promise((resolve) => {
-        window.setTimeout(resolve, 0);
-      });
+      // A message-channel tick, not setTimeout: a background tab clamps timers
+      // to about one per second, which is what stalled the ring on a reload.
+      await this.tick();
     }
+    sampling = false;
+    this.frameMean = sampled > 0 ? sum / sampled : 0;
   }
 
-  /** The load phase: fill and build the whole ring before the first frame. */
-  async ensureReady(
+  /**
+   * The load phase, single flight: a ready world answers at once, a ring in
+   * flight hands back its own promise, and only an idle manager starts a ring.
+   */
+  ensureReady(
     worldX: number,
     worldZ: number,
     radius: number,
     onProgress: (progress: number, ready: number, total: number) => void,
   ): Promise<void> {
+    if (this.readyOnce) return Promise.resolve();
+    if (this.ringPromise) {
+      this.ringsAbandoned += 1;
+      console.log(
+        `[boot] ring single-flight: a second request joined the running ring ` +
+          `(stage ${this.ringStage}, ${this.ringDone} done, abandoned ${this.ringsAbandoned})`,
+      );
+      return this.ringPromise;
+    }
     this.centerX = Math.floor(worldX / CHUNK_SIZE);
     this.centerZ = Math.floor(worldZ / CHUNK_SIZE);
     // Build the preset's ring, not a smaller one: the caller often asks for the
     // minimum it can play in, and a player must not see the rest fill in.
     const wanted = Math.max(radius, this.renderDistance);
-    await fillRing(this, worldX, worldZ, wanted, onProgress);
+    this.ringsStarted += 1;
+    this.ringStage = 'building';
+    this.ringDone = 0;
+    const promise = fillRing(this, worldX, worldZ, wanted, onProgress)
+      .then(() => {
+        this.readyOnce = true;
+        this.ringsFinished += 1;
+      })
+      .finally(() => {
+        this.ringPromise = null;
+        this.ringStage = 'idle';
+      });
+    this.ringPromise = promise;
+    return promise;
+  }
+
+  /** What the loader's own ring is doing, for the boot guard to read. */
+  ringState(): {
+    stage: string;
+    done: number;
+    total: number;
+    started: number;
+    finished: number;
+    abandoned: number;
+    ready: boolean;
+  } {
+    return {
+      stage: this.ringStage,
+      done: this.ringDone,
+      total: this.columns,
+      started: this.ringsStarted,
+      finished: this.ringsFinished,
+      abandoned: this.ringsAbandoned,
+      ready: this.readyOnce,
+    };
   }
 
   /** This ring's totals, for the loading screen's report. */
@@ -230,6 +321,11 @@ export class ChunkStreamer {
       dispatchWaitMs: this.dispatchWait,
       queue: this.uploads.length,
       workers: this.pool.workerCount,
+      frameMeanMs: this.frameMean,
+      frameWorstMs: this.frameWorst,
+      ringsStarted: this.ringsStarted,
+      ringsFinished: this.ringsFinished,
+      ringsAbandoned: this.ringsAbandoned,
     };
   }
 
@@ -240,6 +336,20 @@ export class ChunkStreamer {
     }
     this.records.clear();
     this.uploads.length = 0;
+  }
+
+  /** One main-thread task, on a message channel so background tabs do not clamp it. */
+  private tick(): Promise<void> {
+    const port = this.tickPort;
+    if (!port) {
+      return new Promise((resolve) => {
+        window.setTimeout(resolve, 0);
+      });
+    }
+    return new Promise((resolve) => {
+      this.tickResolve = resolve;
+      port.port2.postMessage(0);
+    });
   }
 
   /**

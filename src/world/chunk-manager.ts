@@ -69,6 +69,11 @@ export class ChunkManager {
     return getBlockIn(this.streamer.records, worldX, worldY, worldZ);
   }
 
+  /** The loader's own ring: stage, columns done and the ring counters. */
+  ringState(): ReturnType<ChunkStreamer['ringState']> {
+    return this.streamer.ringState();
+  }
+
   isChunkLoaded(worldX: number, worldZ: number): boolean {
     return isLoadedIn(this.streamer.records, worldX, worldZ);
   }

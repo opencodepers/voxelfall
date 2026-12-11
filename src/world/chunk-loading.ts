@@ -15,6 +15,11 @@ export interface RingProfile {
   dispatchWaitMs: number;
   queue: number;
   workers: number;
+  frameMeanMs: number;
+  frameWorstMs: number;
+  ringsStarted: number;
+  ringsFinished: number;
+  ringsAbandoned: number;
 }
 
 /** What the loader needs from the chunk streamer. */
@@ -64,10 +69,22 @@ function report(source: RingSource, elapsed: number): void {
     (elapsed - profile.generateMs - profile.meshMs - profile.uploadMs - profile.dispatchWaitMs) / columns,
   );
   const busy = Math.min(1, (profile.generateMs + profile.meshMs) / Math.max(1, profile.workers * elapsed));
+  const visibility =
+    typeof document === 'undefined' ? 'none' : `${document.visibilityState} hidden ${document.hidden}`;
   console.log(
     `[boot] ring per column | generate ${generate.toFixed(0)} ms | mesh ${mesh.toFixed(0)} ms | ` +
       `upload ${upload.toFixed(1)} ms | dispatch wait ${(profile.dispatchWaitMs / columns).toFixed(2)} ms | ` +
       `wait ${wait.toFixed(0)} ms | columns ${columns} | queue ${profile.queue} | workers ${profile.workers} | ` +
       `busy ${(busy * 100).toFixed(0)}% | total ${elapsed.toFixed(0)} ms`,
+  );
+  if (profile.ringsStarted > 1) {
+    console.log(
+      `[boot] RINGS: ${profile.ringsStarted} started, ${profile.ringsFinished} finished, ` +
+        `${profile.ringsAbandoned} abandoned on this manager`,
+    );
+  }
+  console.log(
+    `[boot] ring ticks | ${visibility} | frame mean ${profile.frameMeanMs.toFixed(0)} ms | ` +
+      `worst ${profile.frameWorstMs.toFixed(0)} ms`,
   );
 }

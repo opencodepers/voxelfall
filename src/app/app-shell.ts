@@ -86,9 +86,10 @@ export abstract class AppShell extends AppLifecycle {
       let lastTotal = 0;
       const guard = window.setTimeout(() => {
         if (window.location.search.includes('debug=1')) {
+                    const ring = manager.ringState();
           console.log(
-            `[boot] stalled at "columns ready": ${lastReady} of ${lastTotal} columns, ` +
-              `queue ${manager.readyCount(2)}/${manager.ringTotal(2)}`,
+            `[boot] stalled at "columns ready": stage ${ring.stage}, ${ring.done} of ${ring.total} columns, ` +
+              `rings started ${ring.started}, finished ${ring.finished}, abandoned ${ring.abandoned}`,
           );
         }
       }, 60000);

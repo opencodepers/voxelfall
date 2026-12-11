@@ -26,6 +26,9 @@ export function installDebugHook(app: VoxelApp): void {
   };
   (window as unknown as { __vf?: DebugApi }).__vf = api;
   // A small world group, so a test can ask for a built chunk by name.
+  // The ring the loader is building, so a check can read it without guessing.
+  (window as unknown as { __vfRing?: unknown }).__vfRing = () =>
+    view.manager ? view.manager.ringState() : null;
   (window as unknown as { __vfWorld?: unknown }).__vfWorld = {
     waitBuilt: (x: number, z: number, timeoutMs?: number) => api.waitBuilt(x, z, timeoutMs),
     blockAt: (x: number, y: number, z: number) => api.blockAt(x, y, z),
