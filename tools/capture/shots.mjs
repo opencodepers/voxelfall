@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../..');
 const outDir = join(here, 'out');
-const port = 4174;
+const port = 4184;
 const seed = process.argv[2] ?? '36657';
 const preset = process.argv[3] ?? 'high';
 const libs = process.env.VF_CHROME_LIBS ?? '/tmp/chrome-libs';
@@ -125,6 +125,7 @@ try {
     console.log(`[shots] ${name}.png`);
   };
   await grab('10-spawn-high');
+  const home = await page.evaluate(() => window.__vf.info());
 
   const surfaceAt = (x, z) => page.evaluate((p) => window.__vf.surface(p.x, p.z), { x, z });
   const stand = async (eye, aim) => {
@@ -170,6 +171,25 @@ try {
     console.log(`[shots] cliff ${cliff.x},${cliff.z} step ${cliff.step} eye ${x},${eye.y.toFixed(0)},${z}`);
     await stand(eye, lookAt(eye, { x: cliff.x, y: cliff.lowY + cliff.step / 2, z: cliff.z }));
     await grab('13-cliff');
+  }
+
+  // The sky at four hours from the spawn shelf, plus the sun and moon discs.
+  const skyShots = [
+    ['20-morning', 6.8, home.yaw, 0.16],
+    ['21-noon', 12, home.yaw, 0.16],
+    ['22-dusk', 17.5, home.yaw, 0.16],
+    ['23-night', 22, home.yaw, 0.16],
+    ['22b-dusk-sun', 17.5, 1.9, 0.13],
+    ['23b-night-moon', 22, -0.98, 0.7],
+  ];
+  await page.evaluate((p) => window.__vf.teleport(p.x, p.y, p.z), home);
+  for (const [name, hour, yaw, pitch] of skyShots) {
+    await page.evaluate((h, y, p) => {
+      window.__vf.setTime(h);
+      window.__vf.look(y, p);
+    }, hour, yaw, pitch);
+    await sleep(2500);
+    await grab(name);
   }
 } finally {
   await browser.close();

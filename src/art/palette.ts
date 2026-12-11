@@ -22,8 +22,8 @@ export const PALETTE = {
 
   // --- Sky, sun and cloud -------------------------------------------------
   sunGold: '#ffd36b',
-  skyTop: '#5c9ddb',
-  skyLow: '#f0e2c6',
+  skyTop: '#547fbe',
+  skyLow: '#f2ddb4',
   sunsetOrange: '#f09055',
   sunsetPink: '#f2c3a6',
   cloudPink: '#f6dcc8',

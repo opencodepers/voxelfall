@@ -101,7 +101,10 @@ export const SKY_FRAGMENT_SHADER = /* glsl */ `
         planeUv += vec2(noise(planeUv * 0.5 + uTime * 0.006), noise(planeUv * 0.5 - uTime * 0.004)) * 0.22;
       }
       if (uStyle > 2.5) planeUv = floor(planeUv * 22.0) / 22.0;
-      float lowCloud = fbm(planeUv * 0.78 + drift);
+      // Blocky puffs: a coarse cell field shapes the low cloud, while the
+      // smooth field keeps the edges soft instead of pixel-hard.
+      vec2 puffUv = floor(planeUv * 13.0) / 13.0;
+      float lowCloud = mix(fbm(planeUv * 0.9 + drift), fbm(puffUv * 0.9 + drift), 0.45);
       float highCloud = fbm(planeUv * 1.55 - drift * 1.7 + 4.1);
       float cutLow = mix(0.68, 0.52, uCloudCover);
       float coverageLow = smoothstep(cutLow, cutLow + 0.14, lowCloud);
@@ -121,9 +124,13 @@ export const SKY_FRAGMENT_SHADER = /* glsl */ `
       vec3 cloudLight = uCloudColor * (0.88 + 0.26 * smoothstep(cutLow, cutLow + 0.22, lowCloud));
       cloudLight = mix(cloudLight, uSunColor, uSunset * 0.5 * (1.0 - direction.y));
       cloudLight *= mix(1.0, uNight, 0.82);
-      cloudLight = mix(cloudLight, uHorizon, (1.0 - smoothstep(0.0, 0.12, direction.y)) * 0.3);
-      cloudLight = mix(cloudLight, uSunColor, 0.35);
-      sky = mix(sky, cloudLight, coverageLow * 0.6);
+      cloudLight = mix(cloudLight, uHorizon, (1.0 - smoothstep(0.0, 0.12, direction.y)) * 0.22);
+      // Light the puffs from the sun side: the half of the sky nearer the sun
+      // is brighter and warmer, the far side keeps a cool shade.
+      float sunSide = dot(direction, uSunDir);
+      cloudLight *= 0.98 + 0.16 * smoothstep(-0.3, 0.95, sunSide);
+      cloudLight = mix(cloudLight, uSunColor, smoothstep(0.4, 1.0, sunSide) * (0.14 + uSunset * 0.18));
+      sky = mix(sky, cloudLight, coverageLow * 0.7);
       sky = mix(sky, cloudLight * 1.04, coverageHigh * 0.35);
     }
 
