@@ -47,6 +47,7 @@ export const BlockIds = {
   rug: 35,
   chain: 36,
   chimney: 37,
+  pane: 38,
 } as const;
 
 export const SEA_LEVEL = 26;

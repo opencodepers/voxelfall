@@ -1,9 +1,9 @@
 /**
  * Village blocks: the bed with its pillow and three blanket colours, the rug,
- * the hanging chain and the stone chimney.
+ * the hanging chain, the stone chimney and the window pane.
  *
- * Only seven ids are added. Headboards, beams, tables and fence posts reuse
- * timber, plaster reuses sandstone, and the window glass reuses glass.
+ * Headboards, beams, tables and fence posts reuse timber, plaster reuses
+ * sandstone.
  */
 
 import type { BlockDefinition } from '../contracts';
@@ -68,6 +68,21 @@ const chimney = cube(BlockIds.chimney, 'chimney', 'Chimney', allFaces('stone'), 
   roughness: 0.8,
 });
 
+/**
+ * A window pane: a light frosted tile, one block thick, so a window reads as a
+ * pale pane from outside and inside and gives a soft glow at night instead of
+ * showing a dark room through clear glass.
+ */
+const pane = cube(BlockIds.pane, 'pane', 'Window pane', allFaces('snow'), {
+  hardness: 0.3,
+  transparent: false,
+  emissive: 0.12,
+  light: 3,
+  roughness: 0.35,
+  specular: 0.5,
+  sound: 'glass',
+});
+
 export const VILLAGE_BLOCKS: readonly BlockDefinition[] = [
   bed,
   wheat,
@@ -78,4 +93,5 @@ export const VILLAGE_BLOCKS: readonly BlockDefinition[] = [
   rug,
   chain,
   chimney,
+  pane,
 ];

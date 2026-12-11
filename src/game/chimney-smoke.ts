@@ -1,8 +1,10 @@
 /**
- * Chimney smoke: a slow, thin puff from every village chimney near the player.
+ * Chimney smoke: a column of warm-grey puffs from every village chimney near
+ * the player. Five puffs stack per puff, the rise is slow, and a light wind
+ * leans the column so it reads from the plaza.
  *
- * The scan is cheap and rare, the pools are capped, and the emitter only needs
- * a block reader, so the village checker can run it without a browser.
+ * The scan is rare, the pool is capped, and the emitter only needs a block
+ * reader, so the village checker can run it without a browser.
  */
 
 import { BlockIds } from '../world/blocks';
@@ -10,13 +12,21 @@ import type { ParticlePool, ParticleSpot } from './particles';
 
 /** The block a chimney column ends in; the smoke starts just above it. */
 export const CHIMNEY_BLOCK: number = BlockIds.chimney;
+/** Puff cube edge in metres. The old value was 0.3; this must stay above it. */
+export const SMOKE_SIZE = 0.9;
+/** Puffs stacked per puff, so a column reads at distance. */
+export const SMOKE_PER_PUFF = 5;
+/** Upward speed in metres per second, slow on purpose. */
+export const SMOKE_RISE = 0.35;
+/** Sideways lean, so the wind moves the column. */
+export const SMOKE_WIND = 0.05;
 /** Blocks scanned around the player for chimney tops. */
 const SCAN_RADIUS = 32;
 /** Rescan when the player has moved this far, so the cost is paid rarely. */
 const MOVE_EVERY = 8;
 const SCAN_EVERY = 4;
-/** Seconds between two puffs, per chimney. Slow and thin, not a bonfire. */
-const PUFF_EVERY = 0.45;
+/** Seconds between two puff groups, per chimney. */
+const PUFF_EVERY = 0.8;
 
 export type BlockAt = (x: number, y: number, z: number) => number;
 
@@ -64,8 +74,10 @@ export class ChimneySmoke {
     if (this.puffIn > 0) return;
     this.puffIn = PUFF_EVERY;
     for (const top of this.tops) {
-      particles.smoke(top);
-      if (Math.random() < 0.5) particles.smoke(top);
+      // Always start above the chimney block itself: smoke never enters the room.
+      for (let stack = 0; stack < SMOKE_PER_PUFF; stack += 1) {
+        particles.smoke({ x: top.x, y: top.y + stack * 0.35, z: top.z });
+      }
     }
   }
 
