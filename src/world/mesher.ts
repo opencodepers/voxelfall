@@ -18,258 +18,29 @@ import {
   CHUNK_HEIGHT,
   CHUNK_SIZE,
   chunkIndex,
-  type BlockDefinition,
-  type BlockId,
   type BlockRegistry,
   type ChunkData,
   type ChunkMesh,
   type ChunkNeighbours,
-  type FaceName,
   type MeshBounds,
   type Vec3,
 } from '../contracts';
 import { hashBlock, maskKind, tileOrientation, tintFamily, variantTileIndex } from '../art/atlas-layout';
 import { biomeIndex } from '../art/biome-tint';
 import { computeChunkLight } from './light';
+import { FACES, buildLookup, isOpaque, shouldDrawFace, swayFor, vertexAo, type FaceSpec } from './mesh-faces';
+import { S_CORNER, S_FRONT, S_OTHER, S_SIDE_A, S_SIDE_B, sampleInto } from './mesh-sample';
+import { aoBits, lightBits, sameCell, type MaskCell } from './mesh-types';
 import { biomeAt } from './worldgen';
-
-type Lookup = readonly (BlockDefinition | undefined)[];
-
-interface FaceSpec {
-  readonly name: FaceName;
-  readonly normal: readonly [number, number, number];
-  readonly fixed: number;
-  readonly uAxis: 0 | 1 | 2;
-  readonly vAxis: 0 | 1 | 2;
-  readonly uSize: number;
-  readonly vSize: number;
-  readonly cornerU: readonly [number, number, number, number];
-  readonly cornerV: readonly [number, number, number, number];
-  readonly uv: readonly (readonly [number, number])[];
-  readonly faceLight: number;
-}
-
-const FACES: readonly FaceSpec[] = [
-  {
-    name: 'east',
-    normal: [1, 0, 0],
-    fixed: 1,
-    uAxis: 2,
-    vAxis: 1,
-    uSize: CHUNK_SIZE,
-    vSize: CHUNK_HEIGHT,
-    cornerU: [1, 0, 0, 1],
-    cornerV: [0, 0, 1, 1],
-    uv: [
-      [0, 1],
-      [1, 1],
-      [1, 0],
-      [0, 0],
-    ],
-    faceLight: 1,
-  },
-  {
-    name: 'west',
-    normal: [-1, 0, 0],
-    fixed: 0,
-    uAxis: 2,
-    vAxis: 1,
-    uSize: CHUNK_SIZE,
-    vSize: CHUNK_HEIGHT,
-    cornerU: [0, 1, 1, 0],
-    cornerV: [0, 0, 1, 1],
-    uv: [
-      [0, 1],
-      [1, 1],
-      [1, 0],
-      [0, 0],
-    ],
-    faceLight: 0.97,
-  },
-  {
-    name: 'north',
-    normal: [0, 0, -1],
-    fixed: 0,
-    uAxis: 0,
-    vAxis: 1,
-    uSize: CHUNK_SIZE,
-    vSize: CHUNK_HEIGHT,
-    cornerU: [1, 0, 0, 1],
-    cornerV: [0, 0, 1, 1],
-    uv: [
-      [0, 1],
-      [1, 1],
-      [1, 0],
-      [0, 0],
-    ],
-    faceLight: 0.94,
-  },
-  {
-    name: 'south',
-    normal: [0, 0, 1],
-    fixed: 1,
-    uAxis: 0,
-    vAxis: 1,
-    uSize: CHUNK_SIZE,
-    vSize: CHUNK_HEIGHT,
-    cornerU: [0, 1, 1, 0],
-    cornerV: [0, 0, 1, 1],
-    uv: [
-      [0, 1],
-      [1, 1],
-      [1, 0],
-      [0, 0],
-    ],
-    faceLight: 0.9,
-  },
-  {
-    name: 'up',
-    normal: [0, 1, 0],
-    fixed: 1,
-    uAxis: 0,
-    vAxis: 2,
-    uSize: CHUNK_SIZE,
-    vSize: CHUNK_SIZE,
-    cornerU: [0, 0, 1, 1],
-    cornerV: [0, 1, 1, 0],
-    uv: [
-      [0, 0],
-      [0, 1],
-      [1, 1],
-      [1, 0],
-    ],
-    faceLight: 1,
-  },
-  {
-    name: 'down',
-    normal: [0, -1, 0],
-    fixed: 0,
-    uAxis: 0,
-    vAxis: 2,
-    uSize: CHUNK_SIZE,
-    vSize: CHUNK_SIZE,
-    cornerU: [0, 1, 1, 0],
-    cornerV: [0, 0, 1, 1],
-    uv: [
-      [0, 0],
-      [1, 0],
-      [1, 1],
-      [0, 1],
-    ],
-    faceLight: 0.78,
-  },
-];
-
-function buildLookup(registry: BlockRegistry): Lookup {
-  const lookup: (BlockDefinition | undefined)[] = [];
-  for (const definition of registry.all()) lookup[definition.id] = definition;
-  return lookup;
-}
-
-function isOpaque(definition: BlockDefinition | undefined): boolean {
-  return definition !== undefined && definition.solid && !definition.transparent && !definition.liquid;
-}
-
-function shouldDrawFace(
-  current: BlockDefinition,
-  neighbourId: BlockId,
-  neighbour: BlockDefinition | undefined,
-): boolean {
-  if (neighbourId === 0 || neighbour === undefined) return true;
-  if (current.transparent && neighbour.id === current.id) return false;
-  if (!neighbour.solid) return true;
-  return !isOpaque(neighbour);
-}
 
 // ---------------------------------------------------------------------------
 // Sampling across chunk borders
 // ---------------------------------------------------------------------------
 
-interface Sample {
-  readonly id: BlockId;
-  readonly sky: number;
-  readonly block: number;
-}
-
-const AIR_SAMPLE: Sample = { id: 0, sky: 15, block: 0 };
-const VOID_SAMPLE: Sample = { id: 0, sky: 0, block: 0 };
-
-function sampleAt(
-  chunk: ChunkData,
-  neighbours: ChunkNeighbours,
-  x: number,
-  y: number,
-  z: number,
-): Sample {
-  if (y >= CHUNK_HEIGHT) return AIR_SAMPLE;
-  if (y < 0) return VOID_SAMPLE;
-
-  const dx = x < 0 ? -1 : x >= CHUNK_SIZE ? 1 : 0;
-  const dz = z < 0 ? -1 : z >= CHUNK_SIZE ? 1 : 0;
-  let neighbour: ChunkData | undefined = chunk;
-  if (dx === -1 && dz === -1) neighbour = neighbours.northWest;
-  else if (dx === 1 && dz === -1) neighbour = neighbours.northEast;
-  else if (dx === -1 && dz === 1) neighbour = neighbours.southWest;
-  else if (dx === 1 && dz === 1) neighbour = neighbours.southEast;
-  else if (dx === -1) neighbour = neighbours.west;
-  else if (dx === 1) neighbour = neighbours.east;
-  else if (dz === -1) neighbour = neighbours.north;
-  else if (dz === 1) neighbour = neighbours.south;
-  if (!neighbour) return AIR_SAMPLE;
-
-  const localX = x - dx * CHUNK_SIZE;
-  const localZ = z - dz * CHUNK_SIZE;
-  const index = chunkIndex(localX, y, localZ);
-  return {
-    id: neighbour.blocks[index] ?? 0,
-    sky: neighbour.skyLight?.[index] ?? 15,
-    block: neighbour.blockLight?.[index] ?? 0,
-  };
-}
-
-function swayFor(definition: BlockDefinition): number {
-  switch (definition.name) {
-    case 'canopy':
-      return 0.52;
-    case 'cherryleaves':
-      return 0.68;
-    case 'wildflowers':
-      return 1;
-    case 'torch':
-      return 0.3;
-    case 'cactus':
-      return 0.12;
-    default:
-      return 0;
-  }
-}
-
-function vertexAo(sideA: boolean, sideB: boolean, corner: boolean): number {
-  if (sideA && sideB) return 0.4;
-  return 1 - (Number(sideA) + Number(sideB) + Number(corner)) * 0.16;
-}
-
 // ---------------------------------------------------------------------------
 // Mesh construction
 // ---------------------------------------------------------------------------
 
-interface MaskCell {
-  readonly layer: number;
-  readonly ao: readonly number[];
-  readonly sky: readonly number[];
-  readonly block: readonly number[];
-  readonly faceLight: number;
-  readonly tile: number;
-  readonly key: string;
-  readonly sway: number;
-  readonly roughness: number;
-  readonly specular: number;
-}
-
-/**
- * Chunk mesh with one extra optional buffer: the per-vertex tile style.
- * Packed as orientation (0..7) + tint family (0..3) * 8 + jitter bucket * 32.
- */
 export interface StyledChunkMesh extends ChunkMesh {
   readonly tiles?: Float32Array;
 }
@@ -314,6 +85,15 @@ export function meshChunk(
     return value;
   };
   const lookup = buildLookup(registry);
+  // One number per block name, so the merge test never compares strings.
+  const nameIds = new Map<string, number>();
+  const nameIdOf = (name: string): number => {
+    const id = nameIds.get(name);
+    if (id !== undefined) return id;
+    const next = nameIds.size + 1;
+    nameIds.set(name, next);
+    return next;
+  };
   const positions: number[] = [];
   const normals: number[] = [];
   const uvs: number[] = [];
@@ -393,7 +173,7 @@ export function meshChunk(
         if (!definition || definition.shape !== 'cross') continue;
         const texture = definition.textures.up;
         const worldX = chunk.cx * CHUNK_SIZE + x;
-        const worldY = chunk.cy * CHUNK_SIZE + y;
+        const worldY = chunk.cy * CHUNK_HEIGHT + y;
         const worldZ = chunk.cz * CHUNK_SIZE + z;
         const layer = variantTileIndex(texture, hashBlock(worldX, worldY, worldZ, 17));
         const maskType = maskKind(texture);
@@ -461,15 +241,16 @@ export function meshChunk(
           px[face.uAxis] = uIndex;
           px[face.vAxis] = v;
           const [bx, by, bz] = px;
-          const id = sampleAt(chunk, neighbours, bx, by, bz).id;
+          sampleInto(S_OTHER, chunk, neighbours, bx, by, bz);
+          const id = S_OTHER.id;
           if (id === 0) continue;
           const definition = lookup[id];
           if (!definition || definition.shape === 'cross') continue;
           // Brine is built into the separate translucent water buffers below.
           if (definition.name === 'brine') continue;
 
-          const neighbourSample = sampleAt(chunk, neighbours, bx + face.normal[0], by + face.normal[1], bz + face.normal[2]);
-          if (!shouldDrawFace(definition, neighbourSample.id, lookup[neighbourSample.id])) continue;
+          sampleInto(S_OTHER, chunk, neighbours, bx + face.normal[0], by + face.normal[1], bz + face.normal[2]);
+          if (!shouldDrawFace(definition, S_OTHER.id, lookup[S_OTHER.id])) continue;
 
           const texture = definition.textures[face.name];
           const worldX = chunk.cx * CHUNK_SIZE + bx;
@@ -495,26 +276,30 @@ export function meshChunk(
             const fy = by + face.normal[1];
             const fz = bz + face.normal[2];
 
-            const sideA = sampleAt(chunk, neighbours, fx + stepU[0] * su, fy + stepU[1] * su, fz + stepU[2] * su);
-            const sideB = sampleAt(chunk, neighbours, fx + stepV[0] * sv, fy + stepV[1] * sv, fz + stepV[2] * sv);
-            const cornerSample = sampleAt(
+            sampleInto(S_SIDE_A, chunk, neighbours, fx + stepU[0] * su, fy + stepU[1] * su, fz + stepU[2] * su);
+            sampleInto(S_SIDE_B, chunk, neighbours, fx + stepV[0] * sv, fy + stepV[1] * sv, fz + stepV[2] * sv);
+            sampleInto(
+              S_CORNER,
               chunk,
               neighbours,
               fx + stepU[0] * su + stepV[0] * sv,
               fy + stepU[1] * su + stepV[1] * sv,
               fz + stepU[2] * su + stepV[2] * sv,
             );
+            const sideA = S_SIDE_A;
+            const sideB = S_SIDE_B;
+            const cornerSample = S_CORNER;
             ao[corner] = vertexAo(
               isOpaque(lookup[sideA.id]),
               isOpaque(lookup[sideB.id]),
               isOpaque(lookup[cornerSample.id]),
             );
 
-            const front = sampleAt(chunk, neighbours, fx, fy, fz);
-            const lightSamples = [front, sideA, sideB, cornerSample];
+            sampleInto(S_FRONT, chunk, neighbours, fx, fy, fz);
+            const front = S_FRONT;
             let skySum = 0;
             let blockSum = 0;
-            for (const sample of lightSamples) {
+            for (const sample of [front, sideA, sideB, cornerSample]) {
               const opaque = isOpaque(lookup[sample.id]);
               skySum += opaque ? front.sky : sample.sky;
               blockSum += opaque ? front.block : sample.block;
@@ -524,14 +309,27 @@ export function meshChunk(
           }
 
           const faceLight = face.faceLight + definition.emissive * 1.1;
-          // Merge key: family, mask and biome, the face light and the four
-          // corners. No per-block variant or turn, so flat ground merges.
-          const key = `${definition.name}|${tintFamily(texture)}|${maskType}|${biomeValue}|${faceLight.toFixed(
-            2,
-          )}|${ao.map((value) => Math.round(value * 20)).join(',')}|${sky
-            .map((value) => Math.round(value * 15))
-            .join(',')}|${block.map((value) => Math.round(value * 15)).join(',')}`;
-          mask[uIndex + v * face.uSize] = { layer, ao, sky, block, faceLight, tile, key, sway: swayFor(definition), roughness: definition.roughness, specular: definition.specular };
+          // Merge test: family, mask and biome, the face light and the four
+          // corners, compared as numbers. No per-block variant or turn, so flat
+          // ground merges.
+          mask[uIndex + v * face.uSize] = {
+            layer,
+            ao,
+            sky,
+            block,
+            faceLight,
+            tile,
+            nameId: nameIdOf(definition.name),
+            tint: tintFamily(texture),
+            maskType,
+            biome: biomeValue,
+            aoKey: aoBits(ao),
+            skyKey: lightBits(sky),
+            blockKey: lightBits(block),
+            sway: swayFor(definition),
+            roughness: definition.roughness,
+            specular: definition.specular,
+          };
           hasFaces = true;
         }
       }
@@ -549,7 +347,7 @@ export function meshChunk(
           let width = 1;
           while (uIndex + width < face.uSize) {
             const next = mask[uIndex + width + v * face.uSize];
-            if (!next || next.key !== cell.key) break;
+            if (!next || !sameCell(next, cell)) break;
             width += 1;
           }
 
@@ -557,7 +355,7 @@ export function meshChunk(
           outer: while (v + height < face.vSize) {
             for (let testU = 0; testU < width; testU += 1) {
               const next = mask[uIndex + testU + (v + height) * face.uSize];
-              if (!next || next.key !== cell.key) break outer;
+              if (!next || !sameCell(next, cell)) break outer;
             }
             height += 1;
           }
@@ -617,8 +415,8 @@ export function meshChunk(
 
         let floorY = y;
         while (floorY > 0) {
-          const below = sampleAt(chunk, neighbours, x, floorY - 1, z).id;
-          if (lookup[below]?.name !== 'brine') break;
+          sampleInto(S_OTHER, chunk, neighbours, x, floorY - 1, z);
+          if (lookup[S_OTHER.id]?.name !== 'brine') break;
           floorY -= 1;
         }
         const columnDepth = y - floorY + 1;
@@ -626,15 +424,9 @@ export function meshChunk(
         const block = (chunk.blockLight?.[index] ?? 0) / 15;
 
         for (const face of FACES) {
-          const neighbourSample = sampleAt(
-            chunk,
-            neighbours,
-            x + face.normal[0],
-            y + face.normal[1],
-            z + face.normal[2],
-          );
-          if (neighbourSample.id === id) continue;
-          const neighbourDefinition = lookup[neighbourSample.id];
+          sampleInto(S_OTHER, chunk, neighbours, x + face.normal[0], y + face.normal[1], z + face.normal[2]);
+          if (S_OTHER.id === id) continue;
+          const neighbourDefinition = lookup[S_OTHER.id];
           if (neighbourDefinition && isOpaque(neighbourDefinition)) continue;
 
           const axis = face.normal[0] !== 0 ? 0 : face.normal[1] !== 0 ? 1 : 2;
