@@ -22,9 +22,9 @@ import { SHADER_PACKS } from '../render/shader-packs';
 import { audio } from '../audio/audio';
 import { SettingsPanel } from '../ui/settings-panel';
 import type { BuiltAtlas } from '../art/atlas';
-import { AppInventory } from './app-inventory';
+import { AppTrade } from './app-trade';
 
-export abstract class AppSettings extends AppInventory {
+export abstract class AppSettings extends AppTrade {
   /** Pack atlas, built once and reused. Null when the sheet is missing. */
   protected async packAtlasForDisplay(): Promise<BuiltAtlas | null> {
     if (!this.packAtlas) this.packAtlas = await loadPackAtlas(this.handcraftedAtlas);

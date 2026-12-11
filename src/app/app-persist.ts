@@ -37,6 +37,8 @@ export abstract class AppPersist extends AppCore {
       edits: manager.getEdits(),
       inventory: this.inventoryModel.toState(),
       animals: this.animals.toSave(),
+      trades: [...this.trades],
+      chestOpened: this.chestOpened,
       savedAt: Date.now(),
     };
     const result = await saveWorld(save);
