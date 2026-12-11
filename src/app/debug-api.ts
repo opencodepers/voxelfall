@@ -89,6 +89,18 @@ export interface DebugApi {
   craft(): boolean;
   /** Run the real save and report the stored size. */
   save(): Promise<{ bytes: number; version: number } | null>;
+  /** Press E through the real input path; true when a panel opened. */
+  talk(): boolean;
+  /** Click the panel's yes button, like a player would. */
+  tradeYes(): boolean;
+  /** The open panel, or null when none is open. */
+  panel(): { title: string; message: string; canTrade: boolean } | null;
+  /** Close the open panel through its close button. */
+  closePanel(): boolean;
+  /** Trade counts per villager, the chest flag and the panel flag. */
+  tradeState(): { trades: number[]; chestOpened: boolean; panelOpen: boolean };
+  /** The three board lines, in order. */
+  boardLines(): string[];
   setTime(hours: number): number;
   /** Force a weather state: clear, cloudy, rain or storm. */
   setWeather(name: string): string;
@@ -127,6 +139,7 @@ export interface AppView {
   closeInventory(): void;
   selectSlot(slot: number): void;
   saveNow(): Promise<void>;
+  tradeState(): { trades: number[]; chestOpened: boolean; panelOpen: boolean };
   events: EventBus;
   currentBiome: Biome;
   timeOfDay: number;
