@@ -90,7 +90,9 @@ export async function stepTrade(page) {
   await page.evaluate(async () => {
     await window.__vf.save();
   });
+  const reloadStart = Date.now();
   await continueSaved(page);
+  console.log(`[trade] reload took ${((Date.now() - reloadStart) / 1000).toFixed(1)} s`);
   const reloaded = await page.evaluate(() => window.__vf.tradeState());
   if (reloaded.trades[0] !== 1) throw new Error(`trade: count after reload is ${reloaded.trades[0]}`);
   return { logsBefore, logsAfter, blanketsAfter, trades: reloaded.trades };

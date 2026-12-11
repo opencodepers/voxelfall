@@ -96,7 +96,6 @@ export async function captureLifeFrames(page, ctx) {
   await stand(plazaEye, lookAt(plazaEye, { x: site.x - 2.5, y: plazaY + 2, z: site.z + 3.5 }));
 
   // The built record must exist before the search can see the ember block.
-  await page.evaluate((s) => window.__vf.settle(s.x, s.z, 4), site);
   let fire = null;
   for (let attempt = 0; attempt < 20 && !fire; attempt += 1) {
     const embers = await page.evaluate(
