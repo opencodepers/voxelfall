@@ -43,6 +43,10 @@ async function rayBlockers(page, eye, target) {
         const x = Math.floor(q.eye.x + (q.target.x - q.eye.x) * t);
         const y = Math.floor(q.eye.y + (q.target.y - q.eye.y) * t);
         const z = Math.floor(q.eye.z + (q.target.z - q.eye.z) * t);
+        // The target cell itself is the subject, not a blocker.
+        const isTarget =
+          x === Math.floor(q.target.x) && y === Math.floor(q.target.y) && z === Math.floor(q.target.z);
+        if (isTarget) continue;
         const name = window.__vf.blockAt(x, y, z);
         if (name && !re.test(name) && !blockers.includes(name)) blockers.push(name);
       }
@@ -53,12 +57,14 @@ async function rayBlockers(page, eye, target) {
 }
 
 /**
- * The first stand point on a ring 3-5 blocks around the target whose stepped ray
- * to the target runs through air and plants only. Returns the spot and the ray.
+ * The first stand point on a ring around the target whose stepped ray to the
+ * target runs through air and plants only. Returns the spot and the ray.
  */
 export async function pickSightLine(page, target, floorY) {
   const tried = [];
-  for (let radius = 3; radius <= 5; radius += 1) {
+  // Start at 3, then step back: the plaza rim has a rail and posts that hide
+  // the fire from a close stand.
+  for (let radius = 3; radius <= 8; radius += 1) {
     for (let degrees = 0; degrees < 360; degrees += 15) {
       const angle = (degrees * Math.PI) / 180;
       const eye = {
@@ -74,17 +80,13 @@ export async function pickSightLine(page, target, floorY) {
   return { eye: null, radius: 0, blockers: [], tried: tried.slice(0, 8) };
 }
 
-/** Wait for the built record: the fire cell must read as the ember block. */
-async function waitForEmber(page, cell, tries = 30) {
-  for (let attempt = 1; attempt <= tries; attempt += 1) {
-    const name = await page.evaluate((c) => window.__vf.blockAt(c.x, c.y, c.z), cell);
-    if (name === 'emberore') return true;
-    console.log(`[village] fire try ${attempt}/${tries}: ${cell.x},${cell.y},${cell.z} is ${name}`);
-    await page.evaluate(
-      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
-    );
-  }
-  return false;
+/** The ember block as a point on the screen, so a miss is visible in numbers. */
+async function screenPoint(page, target) {
+  return page.evaluate((t) => {
+    const hit = window.__vf.target();
+    if (!hit) return null;
+    return { yaw: hit.yaw, pitch: hit.pitch };
+  }, target);
 }
 
 export async function captureLifeFrames(page, ctx) {
@@ -95,30 +97,42 @@ export async function captureLifeFrames(page, ctx) {
   const plazaEye = { x: site.x + 1.5, y: plazaY + 1, z: site.z + 1.5 };
   await stand(plazaEye, lookAt(plazaEye, { x: site.x - 2.5, y: plazaY + 2, z: site.z + 3.5 }));
 
-  // The built record must exist before the search can see the ember block.
-  let fire = null;
-  for (let attempt = 0; attempt < 90 && !fire; attempt += 1) {
-    const embers = await page.evaluate(
-      (s) => window.__vf.findBlocks(['emberore'], s.x, s.z, 12),
-      site,
-    );
-    fire = embers[0] ?? null;
-    if (!fire) {
-      console.log(`[village] ember search ${attempt + 1}/90 found nothing`);
-      await sleep(1000);
-    }
-  }
+  // Ask the game to build the village through its own path, then read the spot
+  // it returns. No guessing at timings: the call says what it did.
+  const waited = await page
+    .evaluate(async (s) => {
+      const cells = [
+        [s.x, s.z],
+        [s.x - 16, s.z],
+        [s.x + 16, s.z],
+        [s.x, s.z - 16],
+        [s.x, s.z + 16],
+      ];
+      const done = [];
+      for (const [x, z] of cells) {
+        try {
+          const r = await window.__vfWorld.waitBuilt(x, z, 120000);
+          done.push(`${r.x},${r.z} ${r.ms} ms`);
+        } catch (error) {
+          done.push(`${x},${z} failed: ${error.message}`);
+        }
+      }
+      return done;
+    }, site)
+    .catch((error) => [`failed: ${error.message}`]);
+  await sleep(1200);
+  const built = await page.evaluate(() =>
+    window.__vfCampfire && window.__vfCampfire.build ? window.__vfCampfire.build(12) : null,
+  );
+  console.log(`[village] waitBuilt ${JSON.stringify(waited)} | build ${JSON.stringify(built)}`);
+  let fire = built && built.spot ? built.spot : null;
   if (!fire) {
-    console.log('[village] no ember block near the plaza, the fire frame is skipped');
+    console.log('[village] the build returned no ember block, the fire frame is skipped');
     return;
   }
   const fireBase = fire.y - 1;
-  const ready = await waitForEmber(page, fire);
-  console.log(`[village] fire at ${fire.x},${fire.y},${fire.z} ember ${ready}`);
-  if (!ready) {
-    console.log('[village] the fire cell never read as emberore, the frame is skipped');
-    return;
-  }
+  const ember = await page.evaluate((f) => window.__vf.blockAt(f.x, f.y, f.z), fire);
+  console.log(`[village] fire at ${fire.x},${fire.y},${fire.z} cell ${ember}`);
 
   // A spot on the ring whose ray to the fire runs through air and plants only.
   const sight = await pickSightLine(page, fire, fireBase);
@@ -128,9 +142,10 @@ export async function captureLifeFrames(page, ctx) {
   }
   const feet = { x: sight.eye.x, y: fireBase, z: sight.eye.z };
   console.log(
-    `[village] fire stand ${feet.x.toFixed(1)},${feet.y},${feet.z.toFixed(1)} r ${sight.radius} | ray clear after ${sight.tried} tries`,
+    `[village] fire stand ${feet.x.toFixed(1)},${feet.y},${feet.z.toFixed(1)} r ${sight.radius} after ${sight.tried} tries`,
   );
   await stand(feet, lookAt(sight.eye, { x: fire.x + 0.5, y: fire.y + 0.5, z: fire.z + 0.5 }));
+  console.log(`[village] fire aim ${JSON.stringify(await screenPoint(page, fire))}`);
 
   // Wait for the flame and smoke, then confirm the fire is under the crosshair.
   let onTarget = false;
