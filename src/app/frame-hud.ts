@@ -29,6 +29,11 @@ export abstract class FrameHud extends AppShell {
   protected readonly qualityLock = qualityLockFromUrl();
   /** True once the fixed preset has been applied. */
   protected qualityLockApplied = false;
+  /**
+   * The lock is written into the settings before a world is built, so the load
+   * phase fills the locked preset's ring and no player sees it fill in later.
+   */
+  protected readonly lockDistance = this.applyLockedSettings();
   /** F3 readout, off by default and only shown in a debug build. */
   protected debugOverlay = false;
   private overlayCanvas: HTMLCanvasElement | null = null;
@@ -58,6 +63,15 @@ export abstract class FrameHud extends AppShell {
     return new URLSearchParams(window.location.search).has('debug');
   }
 
+  private applyLockedSettings(): number {
+    if (!this.qualityLock) return 0;
+    const config = qualityConfig(this.qualityLock);
+    this.state.settings.quality = this.qualityLock;
+    this.state.settings.renderDistance = config.viewDistance;
+    this.state.settings.ssao = config.ssao;
+    return config.viewDistance;
+  }
+
   /** Applies an adaptive step through the same path the settings panel uses. */
   protected applyAutoQuality(preset: QualityPreset): void {
     this.renderer.setQualityPreset(preset);
@@ -81,7 +95,7 @@ export abstract class FrameHud extends AppShell {
     const manager = this.manager;
     if (!manager) return;
     const preset = this.qualityLock ?? this.autoQuality.preset();
-    const wanted = qualityConfig(preset).viewDistance;
+    const wanted = this.lockDistance || qualityConfig(preset).viewDistance;
     if (manager.radius !== wanted) setStreamRadius(manager, wanted);
   }
 
@@ -95,6 +109,7 @@ export abstract class FrameHud extends AppShell {
       drawCalls: info.drawCalls,
       triangles: info.triangles,
       chunks: info.chunksVisible,
+      loaded: this.manager?.stats.loaded ?? 0,
       preset: this.autoQuality.preset(),
       frames: this.autoQuality.history(),
     };
