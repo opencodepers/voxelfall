@@ -6,6 +6,7 @@
 import { CHUNK_SIZE, type ChunkData } from '../contracts';
 import { BlockIds, SEA_LEVEL } from './blocks';
 import { createChunkData, getLocalBlock, recomputeHeightmap, setLocalBlock } from './chunk';
+import { addStage, benchEnabled, mark, recordColumn } from './chunk-bench';
 import { isCave, isRavine } from './terrain-caves';
 import { sampleTerrain } from './terrain-height';
 import { hash2, hash3 } from './terrain-noise';
@@ -64,6 +65,7 @@ export function generateChunk(seed: number, cx: number, cy: number, cz: number):
     for (let localX = 0; localX < CHUNK_SIZE; localX += 1) {
       const worldX = cx * CHUNK_SIZE + localX;
       const worldZ = cz * CHUNK_SIZE + localZ;
+      const columnStart = mark();
       const sample = sampleTerrain(seed, worldX, worldZ);
       const height = sample.height;
       const slope = previousHeight < 0 ? 0 : Math.abs(height - previousHeight);
@@ -71,7 +73,9 @@ export function generateChunk(seed: number, cx: number, cy: number, cz: number):
       const top = topBlock(sample.biome, height, seed, worldX, worldZ, slope);
       const sub = subBlock(sample.biome);
       const ravine = isRavine(seed, worldX, worldZ) && height > SEA_LEVEL + 2;
+      addStage('height', columnStart);
 
+      const buildStart = mark();
       for (let y = 0; y <= height; y += 1) {
         let block: number;
         if (y === 0) block = BlockIds.deeprock;
@@ -99,6 +103,14 @@ export function generateChunk(seed: number, cx: number, cy: number, cz: number):
       for (let y = height + 1; y <= SEA_LEVEL; y += 1) {
         setLocalBlock(chunk, localX, y, localZ, BlockIds.brine);
       }
+      addStage('build', buildStart);
+      if (benchEnabled()) {
+        // Second pass over the same blocks: the cave cost on its own.
+        const caveStart = mark();
+        for (let y = 4; y < height - 2; y += 1) isCave(seed, worldX, y, worldZ);
+        addStage('caves', caveStart);
+        recordColumn(worldX, worldZ, mark() - columnStart);
+      }
     }
   }
 
@@ -106,10 +118,15 @@ export function generateChunk(seed: number, cx: number, cy: number, cz: number):
   // is placed, so a structure can never leave half a tree behind. Trees stay
   // clear of every site footprint instead.
   const structureQuery: StructureTerrainQuery = { sample: (x, z) => sampleTerrain(seed, x, z) };
+  const structureStart = mark();
   writeStructures(chunk, seed, structureQuery);
   // A structure block can be left hanging when the ground under it moves.
   dropLooseBlocks(chunk, structureQuery);
+  addStage('structures', structureStart);
+  const treeStart = mark();
   addTrees(chunk, seed, (x, z) => siteCoversPoint(seed, structureQuery, x, z, 5));
+  addStage('trees', treeStart);
+  const flowerStart = mark();
 
   // Flowers and grass clumps on open meadow and cherry ground. Each one sits
   // on solid turf with clear air above, so none can hang in the air.
@@ -128,6 +145,7 @@ export function generateChunk(seed: number, cx: number, cy: number, cz: number):
     }
   }
 
+  addStage('vegetation', flowerStart);
   recomputeHeightmap(chunk);
   return chunk;
 }
