@@ -90,8 +90,9 @@ export async function stepTrade(page) {
   await page.evaluate(async () => {
     await window.__vf.save();
   });
+  console.log(`[trade] frame ${(await page.evaluate(() => window.__vf.perf())).frameMs.toFixed(0)} ms`);
   const reloadStart = Date.now();
-  await continueSaved(page);
+  await continueSaved(page, { x: before.x, z: before.z });
   console.log(`[trade] reload took ${((Date.now() - reloadStart) / 1000).toFixed(1)} s`);
   const reloaded = await page.evaluate(() => window.__vf.tradeState());
   if (reloaded.trades[0] !== 1) throw new Error(`trade: count after reload is ${reloaded.trades[0]}`);
@@ -117,13 +118,27 @@ async function waitForVillagers(page) {
   return [];
 }
 
-async function continueSaved(page) {
+async function continueSaved(page, at) {
   await page.reload({ waitUntil: 'load', timeout: 60000 });
   await page.waitForFunction(() => Boolean(window.__vf), { timeout: 60000 });
-  await page.waitForFunction(() => {
-    const button = document.querySelector('[data-action="continue"]');
-    return Boolean(button && !button.hasAttribute('hidden'));
-  }, { timeout: 60000 });
+  await page.waitForFunction(
+    () => {
+      const button = document.querySelector('[data-action="continue"]');
+      return Boolean(button && !button.hasAttribute('hidden'));
+    },
+    { timeout: 60000 },
+  );
   await page.click('[data-action="continue"]');
-  await page.waitForFunction(() => window.__vf && window.__vf.ready(), { timeout: 300000 });
+  // Two separate signals, each with its own clear line when it never comes.
+  const built = await page
+    .evaluate((p) => window.__vfWorld.waitBuilt(p.x, p.z, 120000), at)
+    .then((r) => `built ${r.ms} ms`)
+    .catch((error) => `no built record: ${error.message}`);
+  const ready = await page
+    .waitForFunction(() => window.__vf && window.__vf.ready(), { timeout: 120000 })
+    .then(() => 'ready')
+    .catch(() => 'no ready signal');
+  console.log(`[trade] reload signals | ${built} | ${ready}`);
+  if (!built.startsWith('built')) throw new Error(`trade: reload ${built}`);
+  if (ready !== 'ready') throw new Error(`trade: reload ${ready} after 120 s`);
 }
