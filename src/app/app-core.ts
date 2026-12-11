@@ -12,6 +12,7 @@ import {
   Events,
   type BlockRegistry,
   type GameMode,
+  type GameSettings,
   type GameState,
   type InputMode,
   type TextureKey,
@@ -38,6 +39,7 @@ import type { HudView } from '../ui/hud-view';
 import type { InventoryView } from '../ui/inventory-view';
 import type { LoadingView } from '../ui/loading-view';
 import type { MainMenuView } from '../ui/main-menu';
+import type { PauseMenu } from '../ui/pause-menu';
 import type { SettingsPanel } from '../ui/settings-panel';
 import type { WorldSave } from '../game/save';
 
@@ -70,9 +72,7 @@ export abstract class AppCore {
   protected readonly events = new EventBus();
   protected readonly canvas: HTMLCanvasElement;
   protected readonly uiRoot: HTMLElement;
-  /** Code-drawn atlas. Kept for the "Handcrafted" option and as pack fallback. */
   protected readonly handcraftedAtlas: BuiltAtlas;
-  /** Small view over the active atlas, so hotbar icons follow a pack switch. */
   protected readonly atlasView: BuiltAtlas;
   protected atlas: BuiltAtlas;
   protected packAtlas: BuiltAtlas | null = null;
@@ -85,7 +85,7 @@ export abstract class AppCore {
   protected menu: MainMenuView | null = null;
   protected loadingView: LoadingView | null = null;
   protected hud: HudView | null = null;
-  protected overlay: SettingsPanel | CreditsPanel | null = null;
+  protected overlay: SettingsPanel | CreditsPanel | PauseMenu | null = null;
   protected inventory: InventoryView | null = null;
   protected touch: TouchControls | null = null;
   protected readonly gamepad = new GamepadInput();
@@ -100,6 +100,7 @@ export abstract class AppCore {
   protected readonly particles = new ParticlePool(this.events);
   protected readonly drops = new DropManager();
   protected seed = DEFAULT_SEED;
+  protected worldName = 'My valley';
   protected timeOfDay = START_TIME_OF_DAY;
   protected currentBiome: Biome = 'meadow';
   protected biomeTimer = 0;
@@ -116,6 +117,7 @@ export abstract class AppCore {
   protected locked = false;
   protected inventoryOpen = false;
   protected settingsFromPlay = false;
+  protected settingsStatsStop: (() => void) | null = null;
   protected inputMode: InputMode = 'keyboard';
   protected touchMove = { x: 0, y: 0 };
   protected attackCooldown = 0;
@@ -141,7 +143,6 @@ export abstract class AppCore {
     this.uiRoot = uiRoot;
     this.handcraftedAtlas = buildAtlas();
     this.atlas = this.handcraftedAtlas;
-    // Only previewUrl is read by the UI, and it always asks the active atlas.
     const atlasView = Object.create(this.handcraftedAtlas) as BuiltAtlas;
     Object.defineProperty(atlasView, 'previewUrl', {
       value: (key: TextureKey, scale?: number) => this.atlas.previewUrl(key, scale),
@@ -153,12 +154,8 @@ export abstract class AppCore {
     this.state = createInitialGameState();
   }
 
-  /**
-   * Members supplied by a higher layer in the chain, declared here so a lower
-   * layer can call them. Nothing here runs; the concrete class provides them.
-   */
   protected abstract stepFrame: (now: number) => void;
-  protected abstract play(seedInput: string, save?: WorldSave): Promise<void>;
+  protected abstract play(seedInput: string, save?: WorldSave, name?: string): Promise<void>;
   protected abstract openSettings(): void;
   protected abstract toggleInventory(): void;
   protected abstract closeInventory(): void;
@@ -167,6 +164,16 @@ export abstract class AppCore {
   protected abstract requestLock(): void;
   protected abstract toggleDebugOverlay(): void;
   protected abstract returnToMenu(): void;
+  protected abstract openPause(): void;
+  protected abstract resumeGame(): void;
+
+  protected touchPreference(): boolean | undefined {
+    return (this.state.settings as GameSettings & { touchControls?: boolean }).touchControls;
+  }
+
+  protected setTouchPreference(on: boolean): void {
+    (this.state.settings as GameSettings & { touchControls?: boolean }).touchControls = on;
+  }
 
   protected clearOverlay(): void {
     this.overlay?.dispose();

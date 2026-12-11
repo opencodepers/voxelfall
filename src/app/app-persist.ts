@@ -1,21 +1,23 @@
 /**
- * App save layer: writing settings and the world back to storage.
+ * App persistence layer: the world save.
  */
 
-import { AppCore } from './app-core';
 import { saveSettings, saveWorld, SAVE_VERSION, type WorldSave } from '../game/save';
+import { AppCore } from './app-core';
 
 export abstract class AppPersist extends AppCore {
+  /** Write the settings key. Called by every settings control. */
   protected persistSettings(): void {
-    saveSettings(this.state.settings);
+    saveSettings({ ...this.state.settings });
   }
 
+  /** Debounced save after a block change. */
   protected saveSoon(): void {
-    if (!this.sceneReady) return;
-    window.clearTimeout(this.saveHandle);
+    if (this.saveHandle) window.clearTimeout(this.saveHandle);
     this.saveHandle = window.setTimeout(() => {
+      this.saveHandle = 0;
       void this.saveNow();
-    }, 1200);
+    }, 400);
   }
 
   protected async saveNow(): Promise<void> {
@@ -24,6 +26,7 @@ export abstract class AppPersist extends AppCore {
     if (!manager || !player) return;
     const save: WorldSave = {
       version: SAVE_VERSION,
+      name: this.worldName,
       seed: this.seed,
       player: {
         position: { ...player.position },
@@ -33,7 +36,7 @@ export abstract class AppPersist extends AppCore {
       timeOfDay: this.timeOfDay,
       edits: manager.getEdits(),
       inventory: this.inventoryModel.toState(),
-      settings: { ...this.state.settings },
+      animals: this.animals.toSave(),
       savedAt: Date.now(),
     };
     const result = await saveWorld(save);

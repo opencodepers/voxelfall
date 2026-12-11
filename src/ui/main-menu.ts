@@ -1,10 +1,9 @@
 import { icon } from './icons';
 
 export interface MainMenuHandlers {
-  onPlay(seed: string): void;
+  onPlay(seed: string, name: string): void;
   onContinue?(): void;
   onSettings(): void;
-  onCredits(): void;
 }
 
 export class MainMenuView {
@@ -22,9 +21,13 @@ export class MainMenuView {
         <span class="vf-voxel vf-voxel--d"></span>
       </div>
       <div class="vf-menu__content">
-        <p class="vf-eyebrow"><span class="vf-eyebrow__dot"></span>Voxel sandbox · Phase four</p>
+        <p class="vf-eyebrow"><span class="vf-eyebrow__dot"></span>Voxel sandbox · Phase five</p>
         <h1 class="vf-title">Voxel<span class="vf-title__accent">fall</span></h1>
         <p class="vf-lede">Walk a valley of painted cubes. Climb snow peaks, follow a turquoise river into a cherry wood, and watch the sun set behind the ridge.</p>
+        <label class="vf-field">
+          <span class="vf-field__label">World name</span>
+          <input class="vf-input" data-name type="text" value="My valley" maxlength="24" autocomplete="off" spellcheck="false" aria-label="World name" />
+        </label>
         <label class="vf-field">
           <span class="vf-field__label">World seed</span>
           <input class="vf-input" data-seed type="text" value="36657" inputmode="numeric" autocomplete="off" spellcheck="false" aria-label="World seed" />
@@ -39,31 +42,31 @@ export class MainMenuView {
           <button class="vf-button" type="button" data-action="settings">
             <span>Settings</span>${icon('settings')}
           </button>
-          <button class="vf-button" type="button" data-action="credits">
-            <span>Credits</span>${icon('credits')}
-          </button>
         </div>
-        <p class="vf-note" data-status>${icon('cube')}Block textures: Pixel Perfection Fidelity by XSSheep, CC BY 4.0. The world itself is generated in code.</p>
+        <p class="vf-note" data-status>${icon('cube')}Block textures: Pixel Perfection Fidelity by XSSheep, CC BY 4.0.</p>
       </div>
-      <aside class="vf-card vf-menu__notes" aria-label="Field notes">
-        <p class="vf-label">Field notes</p>
+      <aside class="vf-card vf-menu__notes" aria-label="Controls">
+        <p class="vf-label">Controls</p>
         <dl class="vf-notes">
           <dt>WASD</dt><dd>Walk. Shift sprint, Ctrl sneak.</dd>
           <dt>Space</dt><dd>Jump. Double-tap to fly.</dd>
           <dt>Mouse</dt><dd>Look, mine and place.</dd>
           <dt>E</dt><dd>Inventory and hotbar.</dd>
+          <dt>Esc</dt><dd>Pause and save.</dd>
+          <dt>M</dt><dd>Mute sound. O settings.</dd>
         </dl>
       </aside>
-      <footer class="vf-menu__footer">VOXELFALL v0.4 · three.js / WebGL2 · textures by XSSheep (Pixel Perfection Fidelity, CC BY 4.0)</footer>
+      <footer class="vf-menu__footer">VOXELFALL v0.5 · three.js / WebGL2 · textures by XSSheep (Pixel Perfection Fidelity, CC BY 4.0)</footer>
     `;
 
     const seedInput = element.querySelector<HTMLInputElement>('[data-seed]');
+    const nameInput = element.querySelector<HTMLInputElement>('[data-name]');
     element.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((button) => {
       button.addEventListener('click', () => {
-        if (button.dataset['action'] === 'play') handlers.onPlay(seedInput?.value ?? '482017');
-        else if (button.dataset['action'] === 'continue') handlers.onContinue?.();
+        if (button.dataset['action'] === 'play') {
+          handlers.onPlay(seedInput?.value ?? '482017', nameInput?.value ?? 'My valley');
+        } else if (button.dataset['action'] === 'continue') handlers.onContinue?.();
         else if (button.dataset['action'] === 'settings') handlers.onSettings();
-        else if (button.dataset['action'] === 'credits') handlers.onCredits();
       });
     });
 
