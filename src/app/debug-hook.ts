@@ -19,6 +19,7 @@ import {
   type QualityPreset,
   type Vec3,
 } from '../contracts';
+import { makeStack, type InventoryModel } from '../game/items';
 import type { Player } from '../player/player';
 import type { VoxelRenderer } from '../render/voxel-renderer';
 import type { ChunkManager } from '../world/chunk-manager';
@@ -61,6 +62,10 @@ export interface DebugApi {
   teleport(x: number, y: number, z: number): boolean;
   fall(): boolean;
   breakBurst(name: string, x: number, y: number, z: number): boolean;
+  setInventory(stacks: Array<{ itemId: string; count: number } | null>): boolean;
+  openInventory(open: boolean): boolean;
+  inventorySummary(): { slots: number; filled: number; kinds: number };
+  inventorySlots(): Array<string | null>;
   look(yaw: number, pitch: number): boolean;
   setTime(hours: number): number;
   preset(name: string): string;
@@ -84,6 +89,10 @@ interface AppView {
   manager: ChunkManager | null;
   renderer: VoxelRenderer;
   registry: BlockRegistry;
+  inventoryModel: InventoryModel;
+  inventoryOpen: boolean;
+  syncHotbar(): void;
+  toggleInventory(): void;
   events: EventBus;
   currentBiome: Biome;
   timeOfDay: number;
@@ -211,6 +220,28 @@ export function installDebugHook(app: VoxelApp): void {
       player.velocity.y = 0;
       return true;
     },
+    setInventory: (stacks) => {
+      const model = view.inventoryModel;
+      model.slots.fill(null);
+      stacks.slice(0, model.slots.length).forEach((entry, index) => {
+        if (entry) model.slots[index] = makeStack(entry.itemId, entry.count);
+      });
+      view.syncHotbar();
+      return true;
+    },
+    openInventory: (open: boolean) => {
+      if (view.inventoryOpen !== open) view.toggleInventory();
+      return view.inventoryOpen;
+    },
+    inventorySummary: () => {
+      const stacks = view.inventoryModel.slots.filter((stack) => stack !== null);
+      return {
+        slots: view.inventoryModel.slots.length,
+        filled: stacks.length,
+        kinds: new Set(stacks.map((stack) => stack?.itemId)).size,
+      };
+    },
+    inventorySlots: () => view.inventoryModel.slots.map((stack) => stack?.itemId ?? null),
     breakBurst: (name, x, y, z) => {
       const definition = view.registry.byName(name);
       if (!definition) return false;
