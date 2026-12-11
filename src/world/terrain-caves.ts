@@ -3,8 +3,8 @@
  *
  * Tunnels are two intersecting noise bands, so they run two to four blocks wide
  * and join where the bands cross. Rooms are blobs on a third field. The gates
- * keep the ground under the spawn, the village and every water channel solid:
- * a cave there would drop the village or drain a river.
+ * keep the ground under the spawn, the village and every water channel solid,
+ * and the mouths are rare, so the surface is not pockmarked.
  */
 
 import { sampleTerrain } from './terrain-height';
@@ -13,6 +13,10 @@ import { findSpawn } from './terrain-spawn';
 
 /** Band half-width: 0.075 gives two to four blocks across, depending on slope. */
 const TUNNEL = 0.075;
+/** At most this many mouths a world. */
+const MOUTH_MAX = 40;
+/** Mouths are at least this many blocks apart. */
+const MOUTH_STEP = 30;
 
 interface Gate {
   x: number;
@@ -21,6 +25,7 @@ interface Gate {
 }
 
 const gates = new Map<number, Gate>();
+const mouths = new Map<number, Set<string>>();
 
 function gateFor(seed: number): Gate {
   let gate = gates.get(seed);
@@ -41,6 +46,25 @@ function nearWater(seed: number, x: number, z: number): boolean {
     sampleTerrain(seed, x, z + 6).river > 0.25 ||
     sampleTerrain(seed, x, z - 6).river > 0.25
   );
+}
+
+/**
+ * A surface mouth is rare and on a steep hillside only: forty a world at most,
+ * one per thirty-block cell, so a player can find one by walking but the hill
+ * does not fill with holes.
+ */
+export function caveMouthAllowed(seed: number, x: number, z: number, slope: number): boolean {
+  if (slope < 2) return false;
+  let cells = mouths.get(seed);
+  if (!cells) {
+    cells = new Set<string>();
+    mouths.set(seed, cells);
+  }
+  const cell = `${Math.floor(x / MOUTH_STEP)},${Math.floor(z / MOUTH_STEP)}`;
+  if (cells.has(cell)) return true;
+  if (cells.size >= MOUTH_MAX) return false;
+  cells.add(cell);
+  return true;
 }
 
 export function isCave(seed: number, x: number, y: number, z: number): boolean {
