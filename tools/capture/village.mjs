@@ -21,7 +21,7 @@ const seedArg = process.argv[2] ?? '36657';
 const seed = Number(seedArg);
 const preset = process.argv[3] ?? 'high';
 const libs = process.env.VF_CHROME_LIBS ?? '/tmp/chrome-libs';
-const HALF = 3;
+const PAD = 2;
 
 if (existsSync(libs)) {
   const arch = ['usr/lib/x86_64-linux-gnu', 'lib/x86_64-linux-gnu'].map((p) => join(libs, p));
@@ -42,11 +42,15 @@ const plan = world.VILLAGE_HOUSES[1];
 const houseX = site.x + plan.dx;
 const houseZ = site.z + plan.dz;
 const plazaY = sample(site.x, site.z).height;
+const minX = -(plan.width >> 1);
+const minZ = -(plan.depth >> 1);
+const ext = { minX, maxX: minX + plan.width - 1, minZ, maxZ: minZ + plan.depth - 1 };
+const front = plan.facing > 0 ? ext.maxZ : ext.minZ;
 let base = plazaY;
-for (let dz = -4; dz <= 4; dz += 1) {
-  for (let dx = -4; dx <= 4; dx += 1) base = Math.max(base, sample(houseX + dx, houseZ + dz).height);
+for (let dz = ext.minZ - PAD; dz <= ext.maxZ + PAD; dz += 1) {
+  for (let dx = ext.minX - PAD; dx <= ext.maxX + PAD; dx += 1) base = Math.max(base, sample(houseX + dx, houseZ + dz).height);
 }
-const doorZ = houseZ + plan.facing * HALF;
+const doorZ = houseZ + front;
 console.log(`[village] site ${site.x},${site.z} | house ${houseX},${houseZ} base ${base} facing ${plan.facing}`);
 
 const server = spawn(
@@ -127,45 +131,48 @@ try {
     console.log(`[village] ${name}.png`);
   };
 
-  // Outside: stand on dry ground with a clear line to the plaza and room
-  // around the camera, so the frame shows the houses, not one wall.
-  const houses = world.VILLAGE_HOUSES.map((p) => ({ x: site.x + p.dx, z: site.z + p.dz }));
-  const segmentDistance = (ax, az, bx, bz, px, pz) => {
-    const dx = bx - ax;
-    const dz = bz - az;
-    const length = dx * dx + dz * dz || 1;
-    const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / length));
-    return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
-  };
+  // Outside: stand far enough back that all three plots sit inside one frame,
+  // and aim at the middle of the village so the chimneys and their smoke read.
+  const houses = world.VILLAGE_HOUSES.map((p) => ({ x: site.x + p.dx + 0.5, z: site.z + p.dz + 0.5 }));
   let outsideEye = null;
   let bestScore = -Infinity;
-  for (const back of [18, 20, 16]) {
-    for (let degrees = 0; degrees < 360; degrees += 15) {
+  for (const back of [24, 22, 26]) {
+    for (let degrees = 0; degrees < 360; degrees += 10) {
       const angle = (degrees * Math.PI) / 180;
       const x = Math.round(site.x + Math.cos(angle) * back);
       const z = Math.round(site.z + Math.sin(angle) * back);
       const clearance = Math.min(...houses.map((h) => Math.hypot(h.x - x, h.z - z)));
-      if (clearance < 9) continue;
-      const sight = Math.min(...houses.map((h) => segmentDistance(x, z, site.x, site.z, h.x, h.z)));
-      if (sight < 4) continue;
+      if (clearance < 8) continue;
       const ground = await page.evaluate((p) => window.__vf.surface(p.x, p.z), { x, z });
       if (ground <= 27) continue;
       const head = await page.evaluate((p) => window.__vf.blockAt(p.x, p.y + 1, p.z), { x, y: ground, z });
       if (head !== null) continue;
-      const score = sight + clearance * 0.2 - Math.abs(back - 18);
+      const eye = { x: x + 0.5, y: ground + 1, z: z + 0.5 };
+      const bearing = Math.atan2(site.x + 0.5 - eye.x, site.z + 0.5 - eye.z);
+      let framed = 0;
+      for (const h of houses) {
+        const own = Math.atan2(h.x - eye.x, h.z - eye.z);
+        const delta = Math.abs((((own - bearing + Math.PI * 3) % (Math.PI * 2)) - Math.PI));
+        if (delta < 0.6) framed += 1;
+      }
+      const score = framed * 10 - Math.abs(back - 24);
       if (score > bestScore) {
         bestScore = score;
-        outsideEye = { x: x + 0.5, y: ground + 1, z: z + 0.5 };
+        outsideEye = eye;
       }
     }
   }
   if (!outsideEye) throw new Error('no dry stand point near the village');
-  await stand(outsideEye, lookAt(outsideEye, { x: site.x + 0.5, y: plazaY + 2, z: site.z + 0.5 }));
+  console.log(`[village] outside stand ${outsideEye.x},${outsideEye.z} framed ${bestScore}`);
+  await stand(outsideEye, lookAt(outsideEye, { x: site.x + 0.5, y: plazaY + 7, z: site.z + 0.5 }));
+  const smoke = await page.evaluate(() => (window.__vfParticles ? window.__vfParticles.count() : -1));
+  console.log(`[village] live particles ${smoke}`);
   await grab('village-outside');
 
-  // Inside: on the plank floor, facing the back wall with the bed and chest.
-  const roomEye = { x: houseX + 0.5, y: base + 1, z: houseZ + plan.facing * 2.4 };
-  await stand(roomEye, lookAt(roomEye, { x: houseX + 0.5, y: base + 1.2, z: houseZ - plan.facing * 3 }));
+  // Inside: in the middle of the room, facing the bed corner so the pillow,
+  // the blanket and the rug all sit in one frame.
+  const roomEye = { x: houseX + ext.maxX - 1.4, y: base + 1, z: houseZ + front - plan.facing * 1.2 };
+  await stand(roomEye, lookAt(roomEye, { x: houseX + ext.minX + 1.2, y: base + 1.1, z: houseZ - front + plan.facing * 1.5 }));
   await grab('village-inside');
 
   // Door: in the threshold, looking down the path to the plaza.
