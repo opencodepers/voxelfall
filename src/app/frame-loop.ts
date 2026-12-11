@@ -108,9 +108,17 @@ export abstract class FrameLoop extends FrameHud {
     const mining = active && (this.mining || this.touchMining || pad.mine);
     interaction.update(dt, eye, direction, mining);
     if ((this.placeQueued || pad.place) && active) {
-      const stack = this.inventoryModel.selectedStack;
-      const blockId = stack ? blockForItem(stack.itemId) : undefined;
-      if (blockId !== undefined) interaction.place(blockId, bounds);
+      const target = interaction.currentTarget?.block;
+      const targetDefinition = target
+        ? this.registry.get(manager.getBlock(target.x, target.y, target.z))
+        : undefined;
+      if (targetDefinition?.name === 'crafting_table') {
+        this.openCraftingTable();
+      } else {
+        const stack = this.inventoryModel.selectedStack;
+        const blockId = stack ? blockForItem(stack.itemId) : undefined;
+        if (blockId !== undefined) interaction.place(blockId, bounds);
+      }
       this.placeQueued = false;
     }
     this.renderer.setBlockSelection(interaction.selection(bounds));

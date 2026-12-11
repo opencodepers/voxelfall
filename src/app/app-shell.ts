@@ -14,7 +14,8 @@ import { findSpawn, type SpawnPoint } from '../world/worldgen';
 import { Player } from '../player/player';
 import { BlockInteraction } from '../player/interaction';
 import { audio } from '../audio/audio';
-import { createStartingInventory, InventoryModel, itemForBlock } from '../game/items';
+import { createStartingInventory, InventoryModel } from '../game/items';
+import { canHarvest, dropFor, toolHint } from '../game/tools';
 import { takeOneSelected } from '../game/inventory-actions';
 import type { WorldSave } from '../game/save';
 import { HudView } from '../ui/hud-view';
@@ -101,7 +102,9 @@ export abstract class AppShell extends AppLifecycle {
         const label = definition?.displayName ?? 'Block';
         let full = false;
         if (kind === 'break') {
-          const itemId = itemForBlock(blockId);
+          const profile = this.currentProfile();
+          const harvested = definition ? canHarvest(definition, profile) : false;
+          const itemId = harvested && definition ? dropFor(definition) : null;
           if (itemId) full = this.inventoryModel.add(itemId, 1) > 0;
           if (this.inventoryModel.selectedStack?.durability !== undefined) {
             const broke = this.inventoryModel.damageSelected(1);
@@ -117,7 +120,18 @@ export abstract class AppShell extends AppLifecycle {
           this.saveSoon();
         }
         this.events.emit(kind === 'break' ? Events.BlockBroken : Events.BlockPlaced, { blockId, position });
-        this.hud?.showNotice(full ? 'Inventory full' : kind === 'break' ? `Mined ${label}` : `Placed ${label}`);
+        const hint = kind === 'break' && definition ? toolHint(definition, this.currentProfile()) : null;
+        this.hud?.showNotice(
+          full
+            ? 'Inventory full'
+            : hint
+              ? hint
+              : kind === 'break'
+                ? definition && !canHarvest(definition, this.currentProfile())
+                  ? `Mined ${label} · no drop`
+                  : `Mined ${label}`
+                : `Placed ${label}`,
+        );
       });
 
       this.timeOfDay = save?.timeOfDay ?? START_TIME_OF_DAY;
