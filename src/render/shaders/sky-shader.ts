@@ -105,9 +105,13 @@ export const SKY_FRAGMENT_SHADER = /* glsl */ `
       // smooth field keeps the edges soft instead of pixel-hard.
       vec2 puffUv = floor(planeUv * 13.0) / 13.0;
       float lowCloud = mix(fbm(planeUv * 0.9 + drift), fbm(puffUv * 0.9 + drift), 0.45);
+      // A second, bigger cell layer sits under the low cloud and gives it depth.
+      vec2 turned = vec2(planeUv.x * 0.8 - planeUv.y * 0.6, planeUv.x * 0.6 + planeUv.y * 0.8);
+      vec2 baseUv = floor(turned * 5.0) / 5.0;
+      float baseCloud = fbm(baseUv * 0.55 + drift * 0.7 + 7.3);
       float highCloud = fbm(planeUv * 1.55 - drift * 1.7 + 4.1);
       float cutLow = mix(0.68, 0.52, uCloudCover);
-      float coverageLow = smoothstep(cutLow, cutLow + 0.14, lowCloud);
+      float coverageLow = smoothstep(cutLow, cutLow + 0.08, lowCloud);
       float coverageHigh = smoothstep(0.61, 0.76, highCloud) * 0.55;
       // Ramp the cloud in over the first degrees instead of clipping it into a
       // hard band across the sky.
@@ -118,6 +122,9 @@ export const SKY_FRAGMENT_SHADER = /* glsl */ `
       float sunGap = smoothstep(0.86, 0.985, sunDot);
       coverageLow *= 1.0 - sunGap * 0.72;
       coverageHigh *= 1.0 - sunGap * 0.55;
+      float coverageBase = smoothstep(cutLow + 0.06, cutLow + 0.1, baseCloud);
+      coverageBase *= smoothstep(0.0, 0.18, direction.y) * (1.0 - smoothstep(0.6, 0.95, direction.y));
+      coverageBase *= mix(1.0, 0.55, uNight) * (1.0 - sunGap * 0.6);
 
       // Bright warm cloud, not grey smoke: the base sits high and the bank
       // near the horizon keeps the cream of the sky instead of going brown.
@@ -130,6 +137,7 @@ export const SKY_FRAGMENT_SHADER = /* glsl */ `
       float sunSide = dot(direction, uSunDir);
       cloudLight *= 0.98 + 0.16 * smoothstep(-0.3, 0.95, sunSide);
       cloudLight = mix(cloudLight, uSunColor, smoothstep(0.4, 1.0, sunSide) * (0.14 + uSunset * 0.18));
+      sky = mix(sky, cloudLight * 0.94, coverageBase * 0.3);
       sky = mix(sky, cloudLight, coverageLow * 0.7);
       sky = mix(sky, cloudLight * 1.04, coverageHigh * 0.35);
     }
