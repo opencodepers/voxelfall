@@ -30,15 +30,18 @@ export function treeKindFor(biome: Biome, seed: number, x: number, z: number): T
 export function densityFor(biome: Biome): number {
   switch (biome) {
     case 'cherry':
-      return 0.38;
+      return 0.55;
     case 'forest':
-      return 0.34;
-    case 'meadow':
-      return 0.045;
+      // Closed canopy: enough trees that the crowns touch.
+      return 0.62;
     case 'snow':
-      return 0.06;
+      // Pine wood: dense and narrow, so it reads as a wood from outside.
+      return 0.55;
+    case 'meadow':
+      return 0.05;
     case 'mountain':
-      return 0.03;
+      // Highland: a lone pine or none, the rock is the point.
+      return 0.015;
     case 'desert':
       return 0.05;
     default:
@@ -66,7 +69,14 @@ export function addTrees(chunk: ChunkData, seed: number, blocked: (x: number, z:
       const sample = sampleTerrain(seed, originX, originZ);
       if (sample.height <= SEA_LEVEL + 1) continue;
       if (sample.biome === 'ocean' || sample.biome === 'shore' || sample.biome === 'peak') continue;
-      if (roll > densityFor(sample.biome)) continue;
+      // Blend the edge: a column within 20 blocks of another biome keeps only
+      // half its trees, so a forest thins into meadow instead of stopping at a
+      // line. A mixed tree at the edge is what a real treeline looks like.
+      const edge =
+        sampleTerrain(seed, originX + 20, originZ).biome !== sample.biome ||
+        sampleTerrain(seed, originX, originZ + 20).biome !== sample.biome;
+      const density = densityFor(sample.biome) * (edge ? 0.45 : 1);
+      if (roll > density) continue;
       if (blocked(originX, originZ)) continue;
 
       const slope =
