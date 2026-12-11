@@ -32,6 +32,7 @@ import {
 import { stepTrade } from './playthrough/trade-steps.mjs';
 
 const port = 4198;
+const startedAt = Date.now();
 const server = await startServer(port);
 const browser = await launchBrowser(puppeteer);
 const passed = [];
@@ -63,6 +64,7 @@ try {
   await step('trade with a villager', () => stepTrade(page));
 
   console.log(`\nPlay-through passed: ${passed.join(' | ')}.`);
+  console.log(`Steps ${passed.length} | total ${((Date.now() - startedAt) / 1000).toFixed(1)} s.`);
   console.log('Screenshots: shots/playthrough/');
 } finally {
   await browser.close();

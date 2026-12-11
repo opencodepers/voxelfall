@@ -8,6 +8,8 @@
  * The probe groups live beside this file; this module joins them.
  */
 
+import * as THREE from 'three';
+import { BOARD_HEIGHT, BOARD_WIDTH } from '../render/board-label';
 import { createCoreProbes } from './debug-probes';
 import { createPlayProbes } from './debug-play';
 import { installFrameCounter } from './debug-perf';
@@ -20,6 +22,7 @@ export function installDebugHook(app: VoxelApp): void {
   const api: DebugApi = {
     ...createCoreProbes(view, perf),
     ...createPlayProbes(view),
+    boardLabel: () => boardLabelProbe(view),
   };
   (window as unknown as { __vf?: DebugApi }).__vf = api;
   // A small world group, so a test can ask for a built chunk by name.
@@ -30,3 +33,41 @@ export function installDebugHook(app: VoxelApp): void {
 }
 
 export type { DebugApi, FrameStats, TargetReport } from './debug-api';
+
+interface SceneAndCamera {
+  scene?: THREE.Scene;
+  camera?: THREE.Camera;
+}
+
+/**
+ * Read the label mesh out of the scene and project its corners, so a capture can
+ * aim at the label's own anchor and refuse a frame where the text runs off.
+ */
+function boardLabelProbe(view: AppView): ReturnType<DebugApi['boardLabel']> {
+  const renderer = view.renderer as unknown as SceneAndCamera;
+  const camera = renderer.camera;
+  const mesh = renderer.scene?.getObjectByName('village-board-label');
+  if (!camera || !mesh) return null;
+  mesh.updateWorldMatrix(true, false);
+  const anchor = mesh.getWorldPosition(new THREE.Vector3());
+  const quaternion = mesh.getWorldQuaternion(new THREE.Quaternion());
+  const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(quaternion).normalize();
+  const corners: Array<{ x: number; y: number }> = [];
+  for (const sx of [-1, 1]) {
+    for (const sy of [-1, 1]) {
+      const point = new THREE.Vector3((sx * BOARD_WIDTH) / 2, (sy * BOARD_HEIGHT) / 2, 0)
+        .applyMatrix4(mesh.matrixWorld)
+        .project(camera);
+      corners.push({ x: (point.x + 1) / 2, y: (1 - point.y) / 2 });
+    }
+  }
+  const inside = corners.every(
+    (corner) => corner.x >= 1 / 3 && corner.x <= 2 / 3 && corner.y >= 1 / 3 && corner.y <= 2 / 3,
+  );
+  return {
+    anchor: { x: anchor.x, y: anchor.y, z: anchor.z },
+    normal: { x: normal.x, y: normal.y, z: normal.z },
+    corners,
+    inside,
+  };
+}

@@ -101,6 +101,17 @@ export interface DebugApi {
   tradeState(): { trades: number[]; chestOpened: boolean; panelOpen: boolean };
   /** The three board lines, in order. */
   boardLines(): string[];
+  /**
+   * The board label's own anchor, its facing normal and the four label corners
+   * as screen fractions (0 at the left or top, 1 at the right or bottom).
+   * `inside` is true when every corner sits in the centre third of the frame.
+   */
+  boardLabel(): {
+    anchor: Vec3;
+    normal: Vec3;
+    corners: Array<{ x: number; y: number }>;
+    inside: boolean;
+  } | null;
   setTime(hours: number): number;
   /** Force a weather state: clear, cloudy, rain or storm. */
   setWeather(name: string): string;
