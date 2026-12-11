@@ -26,6 +26,8 @@ const RIDGE_FULL = 240;
 const SEA_DIP = 18;
 /** Water beds sit two blocks under the sea, so the water is two blocks deep. */
 const BED = SEA_LEVEL - 2;
+/** Only the hillside cuts a cliff riser; the meadow keeps smooth grass. */
+const CLIFF_MOUNTAIN = 0.3;
 
 /**
  * Mountain strength, 0 on the valley floor and up to 1 on a crest. Two saddles
@@ -42,25 +44,12 @@ export function mountainField(seed: number, x: number, z: number): number {
   return rise * (1 - 0.8 * pass) * (0.25 + ridge * 0.75);
 }
 
-export function biomeAt(seed: number, x: number, z: number): Biome {
-  return sampleTerrain(seed, x, z).biome;
-}
-
-export function heightAt(seed: number, x: number, z: number): number {
-  return sampleTerrain(seed, x, z).height;
-}
-
-export function sampleTerrain(seed: number, worldX: number, worldZ: number): TerrainSample {
-  const x = Math.floor(worldX);
-  const z = Math.floor(worldZ);
-  const distance = Math.hypot(x, z);
-
+/** The smooth ground before any cliff riser is cut into it. */
+function baseHeight(seed: number, x: number, z: number, distance: number, mountain: number, river: number): number {
   const swell = fbm2(x * 0.0012, z * 0.0012, seed + 71, 2);
   const rolling = fbm2(x * 0.004, z * 0.004, seed + 21, 3);
   const detail = fbm2(x * 0.018, z * 0.018, seed + 31, 2);
   const basin = fbm2(x * 0.0009, z * 0.0009, seed + 11, 3);
-  const mountain = mountainField(seed, x, z);
-  const river = riverStrength(seed, x, z);
 
   // The valley floor: a broad shelf a few blocks above the sea, rolling gently.
   // It tilts down toward a river, so the banks are low instead of a cliff.
@@ -82,19 +71,39 @@ export function sampleTerrain(seed: number, worldX: number, worldZ: number): Ter
     height += (BED - height) * strength;
   }
 
-  // Cliff bands: on the hillside the ground steps in 3 to 6 block faces, so a
-  // steep face shows stone instead of a smooth slope of grass hanging on a wall.
-  const cliffWeight = smoothstep(0.15, 0.45, mountain);
-  if (cliffWeight > 0) {
-    const band = 3 + Math.floor(value2(x * 0.01, z * 0.01, seed + 91) * 4);
-    height += (Math.floor(height / band) * band - height) * cliffWeight;
-  }
-
   // Lakes sit in the flat floor only: never on a ridge, and never in the ring
   // around the origin that the village and the spawn are chosen from.
   const lake =
     lakeStrength(seed, x, z) * smoothstep(80, 130, distance) * (1 - smoothstep(0.05, 0.25, mountain));
   if (lake > 0) height += (BED - height) * lake * 0.9;
+  return height;
+}
+
+export function biomeAt(seed: number, x: number, z: number): Biome {
+  return sampleTerrain(seed, x, z).biome;
+}
+
+export function heightAt(seed: number, x: number, z: number): number {
+  return sampleTerrain(seed, x, z).height;
+}
+
+export function sampleTerrain(seed: number, worldX: number, worldZ: number): TerrainSample {
+  const x = Math.floor(worldX);
+  const z = Math.floor(worldZ);
+  const distance = Math.hypot(x, z);
+  const mountain = mountainField(seed, x, z);
+  const river = riverStrength(seed, x, z);
+
+  let height = baseHeight(seed, x, z, distance, mountain, river);
+
+  // Cliff risers: one vertical face per band crossing, three to six blocks high.
+  // The ground between risers stays smooth, so a hillside is not a stair field.
+  if (mountain >= CLIFF_MOUNTAIN) {
+    const band = 3 + Math.floor(value2(x * 0.01, z * 0.01, seed + 91) * 4);
+    const stepH = Math.floor(height / band) * band;
+    const offset = height - stepH;
+    if (offset > band - 1.2) height += (stepH + band - height) * smoothstep(0.3, 0.6, mountain);
+  }
 
   const rounded = Math.max(3, Math.min(CHUNK_HEIGHT - 2, Math.floor(height)));
   const temperature = temperatureAt(seed, x, z);
