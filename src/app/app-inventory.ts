@@ -4,6 +4,7 @@
 
 import { Events, type ToolKind } from '../contracts';
 import { audio } from '../audio/audio';
+import { createIconFactory } from '../ui/item-icon';
 import { itemName, toolForItem } from '../game/items';
 import { profileFor, type ToolProfile } from '../game/tools';
 import type { GridSize } from '../game/crafting-grid';
@@ -13,6 +14,7 @@ import { AppInput } from './app-input';
 
 export abstract class AppInventory extends AppInput {
   protected inventorySize: GridSize = 2;
+  protected readonly hotbarIconFor = createIconFactory(this.atlasView, this.registry);
 
   protected createTouchControls(): void {
     this.touch?.dispose();
@@ -42,8 +44,19 @@ export abstract class AppInventory extends AppInput {
       },
       onInventory: () => this.toggleInventory(),
       onSettings: () => this.openSettings(),
+      onHotbar: (slot) => this.selectSlot(slot),
     });
-    this.touch.setVisible(this.inputMode === 'touch');
+    this.syncTouchVisible();
+  }
+
+  protected touchWanted(): boolean {
+    return this.touchPreference() ?? this.inputMode === 'touch';
+  }
+
+  protected syncTouchVisible(): void {
+    const on = this.sceneReady && this.state.mode === 'playing' && !this.inventoryOpen && this.touchWanted();
+    this.touch?.setVisible(on);
+    this.hud?.element.classList.toggle('vf-hud--touch', on);
   }
 
   protected currentTool(): ToolKind {
@@ -75,6 +88,14 @@ export abstract class AppInventory extends AppInput {
     this.state.player.selectedSlot = this.inventoryModel.selected;
     this.hud?.setItems(this.inventoryModel.slots.slice(0, 9));
     this.hud?.setSelected(this.inventoryModel.selected);
+    this.touch?.setHotbar(
+      this.inventoryModel.slots.slice(0, 9).map((stack) =>
+        stack
+          ? { src: this.hotbarIconFor(stack.itemId), label: itemName(stack.itemId) }
+          : null,
+      ),
+      this.inventoryModel.selected,
+    );
     this.applyTool();
   }
 
