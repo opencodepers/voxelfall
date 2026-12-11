@@ -1,14 +1,19 @@
 /**
- * App screens layer: menu, world preparation and the credits panel.
+ * App screens layer: title, pause, world preparation and credits.
  */
 
 import { ChunkManager } from '../world/chunk-manager';
 import { findSpawn } from '../world/worldgen';
-import { hasSave, loadWorld, type WorldSave } from '../game/save';
+import { hasSave, loadWorld, saveSize, type WorldSave } from '../game/save';
 import { CreditsPanel } from '../ui/credits-panel';
 import { MainMenuView } from '../ui/main-menu';
+import { PauseMenu } from '../ui/pause-menu';
 import { AppSettings } from './app-settings';
 import { DEFAULT_SEED } from './app-core';
+
+function bytesLabel(bytes: number): string {
+  return bytes >= 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${bytes} B`;
+}
 
 export abstract class AppScreens extends AppSettings {
   protected showMenu(): void {
@@ -20,16 +25,19 @@ export abstract class AppScreens extends AppSettings {
     this.touch = null;
     this.setMode('menu');
     this.menu = new MainMenuView({
-      onPlay: (seed) => {
-        void this.play(seed);
+      onPlay: (seed, name) => {
+        void this.play(seed, undefined, name);
       },
       onContinue: () => {
         void this.continueGame();
       },
       onSettings: () => this.openSettings(),
-      onCredits: () => this.openCredits(),
     });
     this.uiRoot.append(this.menu.element);
+    const info = saveSize();
+    if (info && info.version > 0) {
+      this.menu.setStatus(`Save found · v${info.version} · ${bytesLabel(info.bytes)}`);
+    }
     void hasSave().then((available) => this.menu?.setContinueAvailable(available));
   }
 
@@ -61,6 +69,50 @@ export abstract class AppScreens extends AppSettings {
     this.menu?.dispose();
     this.menu = null;
     await this.play(String(result.save.seed), result.save as WorldSave);
+  }
+
+  protected openPause(): void {
+    if (this.overlay || !this.sceneReady) return;
+    this.keys.clear();
+    this.mining = false;
+    this.touchMining = false;
+    this.placeQueued = false;
+    this.touch?.setVisible(false);
+    if (document.pointerLockElement === this.canvas) document.exitPointerLock();
+    this.setMode('paused');
+
+    const info = saveSize();
+    const menu = new PauseMenu({
+      name: this.worldName,
+      bytes: info?.bytes ?? null,
+      version: info?.version ?? 0,
+      onResume: () => this.resumeGame(),
+      onSettings: () => {
+        this.clearOverlay();
+        this.openSettings();
+      },
+      onSave: () => {
+        menu.setStatus('Saving…');
+        void this.saveNow().then(() => {
+          const saved = saveSize();
+          menu.setStatus(saved ? `Saved · ${bytesLabel(saved.bytes)}` : 'Save failed');
+        });
+      },
+      onTitle: () => {
+        menu.setStatus('Saving…');
+        void this.saveNow().then(() => this.returnToMenu());
+      },
+    });
+    this.overlay = menu;
+    this.uiRoot.append(menu.element);
+  }
+
+  protected resumeGame(): void {
+    if (this.state.mode !== 'paused') return;
+    this.clearOverlay();
+    this.setMode('playing');
+    this.syncTouchVisible();
+    this.requestLock();
   }
 
   protected returnToMenu(): void {
