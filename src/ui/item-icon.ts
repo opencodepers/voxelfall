@@ -19,24 +19,33 @@ function drawTool(context: CanvasRenderingContext2D, kind: string, head: string)
   }
   context.fillStyle = head;
   if (kind === 'pick') {
-    context.fillRect(4, 4, 24, 4);
-    context.fillRect(4, 8, 4, 5);
-    context.fillRect(24, 8, 4, 5);
-  } else if (kind === 'axe') {
-    context.fillRect(16, 2, 12, 11);
-    context.fillRect(13, 5, 5, 6);
+    // A wide head with two prongs, so it reads as a pick and not a bar.
+    context.fillRect(5, 3, 22, 4);
+    context.fillRect(3, 5, 4, 8);
+    context.fillRect(25, 5, 4, 8);
     context.fillStyle = PALETTE.barkDeep;
-    context.fillRect(21, 11, 4, 3);
+    context.fillRect(13, 6, 6, 3);
+  } else if (kind === 'axe') {
+    // Blade on one side of the handle, with a notch behind the edge.
+    context.fillRect(17, 2, 11, 10);
+    context.fillRect(14, 4, 6, 6);
+    context.fillStyle = PALETTE.barkDeep;
+    context.fillRect(22, 10, 5, 3);
+    context.fillRect(18, 11, 3, 2);
   } else if (kind === 'shovel') {
     context.fillRect(16, 2, 10, 12);
     context.fillRect(19, 13, 4, 4);
     context.fillStyle = PALETTE.barkDeep;
     context.fillRect(17, 3, 3, 9);
   } else if (kind === 'blade') {
-    context.fillRect(18, 1, 4, 18);
+    // A tapered blade, a crossguard and a short hilt.
+    context.fillRect(19, 1, 3, 4);
+    context.fillRect(18, 5, 4, 10);
+    context.fillRect(17, 15, 6, 2);
     context.fillRect(14, 17, 12, 3);
     context.fillStyle = PALETTE.barkDeep;
-    context.fillRect(17, 20, 6, 3);
+    context.fillRect(18, 20, 4, 3);
+    context.fillRect(16, 23, 8, 2);
   } else {
     context.fillRect(14, 3, 12, 10);
   }

@@ -145,6 +145,28 @@ export class InventoryGrid {
     return button;
   }
 
+  /** The crafting panel takes one item at a time from the picked stack. */
+  takeOnePicked(): ItemStack | null {
+    if (this.picked === null) return null;
+    const stack = this.inventory.slots[this.picked];
+    if (!stack) {
+      this.picked = null;
+      this.refresh();
+      return null;
+    }
+    const itemId = stack.itemId;
+    stack.count -= 1;
+    if (stack.count <= 0) this.picked = null;
+    this.refresh();
+    return { itemId, count: 1 };
+  }
+
+  /** Give items back to the inventory, e.g. from a crafting cell. */
+  putBack(stack: ItemStack): void {
+    this.inventory.add(stack.itemId, stack.count);
+    this.refresh();
+  }
+
   private click(slot: number, shift: boolean): void {
     if (shift) {
       if (quickMove(this.inventory, slot)) {
