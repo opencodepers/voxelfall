@@ -4,9 +4,9 @@
  * Each house must have: a two block doorway and a walkable lane, two framed
  * window panes and a flower box, a bed with pillow and planned blanket, a rug,
  * chest, two torches, a chain and a hanging light, a sandstone ceiling over
- * beams, timber corner posts and a top beam inside, a timber eave and a roof
- * overhang on every layer, a stone chimney cleared to the ridge with a smoke
- * top, a closed fence with one gate, and no hanging block on the plot.
+ * cool beams, timber corner posts and a top beam inside, a timber eave and a
+ * roof overhang on every layer, a stone chimney cleared to the ridge with a
+ * smoke top, a closed fence with one gate, and no hanging block on the plot.
  *
  * Running this file alone only prints a note: it is a helper, not a check.
  */
@@ -131,16 +131,16 @@ export function checkHouse(ctx) {
   if (lights !== 1) fail(seed, `${label} has ${lights} hanging lights, want 1`);
   if (get(hx, base, hz) !== BlockIds.planks) fail(seed, `${label} floor is ${get(hx, base, hz)}`);
 
-  // Ceiling: sandstone with dark beams, and the frame reads from inside too.
+  // Ceiling: sandstone with cool beams, and the frame reads from inside too.
   const ceilingY = base + WALL_HEIGHT + 1;
   if (get(hx, ceilingY, hz) !== BlockIds.sandstone) fail(seed, `${label} ceiling is ${get(hx, ceilingY, hz)}`);
   let beams = 0;
   for (let dz = ext.minZ + 1; dz <= ext.maxZ - 1; dz += 1) {
     for (let dx = ext.minX + 1; dx <= ext.maxX - 1; dx += 1) {
-      if (get(hx + dx, ceilingY, hz + dz) === BlockIds.timber) beams += 1;
+      if (get(hx + dx, ceilingY, hz + dz) === BlockIds.basalt) beams += 1;
     }
   }
-  if (beams < 4) fail(seed, `${label} ceiling has ${beams} beam blocks`);
+  if (beams < 4) fail(seed, `${label} ceiling has ${beams} cool beam blocks`);
   for (const [dx2, dz2] of [[ext.minX, ext.minZ], [ext.minX, ext.maxZ], [ext.maxX, ext.minZ], [ext.maxX, ext.maxZ]]) {
     if (get(hx + dx2, base + 1, hz + dz2) !== BlockIds.timber) fail(seed, `${label} corner post ${dx2},${dz2} is ${get(hx + dx2, base + 1, hz + dz2)}`);
     if (get(hx + dx2, base + 3, hz + dz2) !== BlockIds.timber) fail(seed, `${label} top beam ${dx2},${dz2} is not timber`);
