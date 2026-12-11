@@ -1,7 +1,7 @@
 /**
  * A village house: timber frame with light infill, a sandstone ceiling over
- * dark beams, bright window panes in dark frames, a stepped roof with a timber
- * eave and a one block overhang, a stone chimney and a fenced plot.
+ * cool grey beams, bright window panes in dark frames, a stepped roof with a
+ * timber eave and a one block overhang, a stone chimney and a fenced plot.
  *
  * Only cube and cross shapes exist in this engine, so the roof has no stair or
  * slab: the overhang, the eave and the ridge line have to carry the shape.
@@ -100,16 +100,18 @@ export function buildHouse(chunk: ChunkData, x: number, base: number, z: number,
 }
 
 /**
- * A sandstone ceiling with its outer course and two beams in dark timber, plus
- * a timber eave ring one block out. The eave carries the roof overhang.
+ * A sandstone ceiling with its outer course and two beams in cool grey basalt,
+ * plus a timber eave ring one block out. The eave carries the roof overhang.
  */
 function buildCeiling(chunk: ChunkData, x: number, base: number, z: number, ext: Extents): void {
   const y = base + HOUSE_WALL_HEIGHT + 1;
   for (let dz = ext.minZ; dz <= ext.maxZ; dz += 1) {
     for (let dx = ext.minX; dx <= ext.maxX; dx += 1) {
       const outer = dx === ext.minX || dx === ext.maxX || dz === ext.minZ || dz === ext.maxZ;
+      // The beams are cool grey basalt, so the ceiling has two colours: warm
+      // sandstone and a cold line across it.
       const beam = dz === -2 || dz === 2;
-      put(chunk, x + dx, y, z + dz, outer || beam ? BlockIds.timber : BlockIds.sandstone);
+      put(chunk, x + dx, y, z + dz, outer ? BlockIds.timber : beam ? BlockIds.basalt : BlockIds.sandstone);
     }
   }
   for (let dz = ext.minZ - 1; dz <= ext.maxZ + 1; dz += 1) {
