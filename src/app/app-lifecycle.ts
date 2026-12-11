@@ -32,6 +32,7 @@ export abstract class AppLifecycle extends AppScreens {
     this.state.settings.masterVolume ??= 0.8;
     this.state.settings.musicVolume ??= 0.55;
     this.state.settings.sfxVolume ??= 0.85;
+    this.state.settings.masterMuted ??= false;
     this.inputMode = this.state.settings.inputMode ?? detectInputMode();
     this.state.settings.inputMode = this.inputMode;
 
@@ -54,6 +55,7 @@ export abstract class AppLifecycle extends AppScreens {
       this.state.settings.musicVolume ?? 0.55,
       this.state.settings.sfxVolume ?? 0.85,
     );
+    audio.setMuted(this.state.settings.masterMuted ?? false);
 
     window.addEventListener('resize', this.onResize);
     window.addEventListener('keydown', this.onKeyDown);

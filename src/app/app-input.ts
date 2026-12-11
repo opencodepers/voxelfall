@@ -3,6 +3,7 @@
  */
 
 import { Events } from '../contracts';
+import { audio } from '../audio/audio';
 import { AppPersist } from './app-persist';
 
 export abstract class AppInput extends AppPersist {
@@ -72,6 +73,14 @@ export abstract class AppInput extends AppPersist {
       return;
     }
     if (this.state.mode !== 'playing') return;
+    if (event.code === 'KeyM' && !event.repeat) {
+      const muted = !(this.state.settings.masterMuted ?? false);
+      this.state.settings.masterMuted = muted;
+      audio.setMuted(muted);
+      this.persistSettings();
+      this.hud?.showNotice(muted ? 'Sound muted' : 'Sound on');
+      return;
+    }
     if (event.code === 'KeyE') {
       event.preventDefault();
       this.toggleInventory();
