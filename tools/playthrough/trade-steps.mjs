@@ -1,7 +1,13 @@
+/**
+ * Trade step: walk to the village, wait for a published villager with a hard
+ * timeout, press E on the nearest one, take one trade, prove the panel holds
+ * the player still, then save, reload and confirm the count survived.
+ */
+
 import { openWorld } from '../capture/rig.mjs';
 
-const POLL_MS = 200;
-const VILLAGER_TIMEOUT_MS = 20000;
+const POLL_MS = 150;
+const WAIT_MS = 10000;
 const SEED = 36657;
 
 export async function stepTrade(page) {
@@ -11,18 +17,63 @@ export async function stepTrade(page) {
       { itemId: 'wood_pick', count: 1 },
     ]),
   );
-  const villagers = await walkToVillage(page);
-  console.log(`[trade] ${villagers.length} villagers at the village`);
-  await openTrade(page);
+
+  const site = await villageSite();
+  await page.evaluate((s) => window.__vf.settle(s.x, s.z, 4), site);
+  await page.evaluate((s) => window.__vf.teleport(s.x + 0.5, s.y + 1, s.z + 0.5), site);
+
+  const list = await waitForVillagers(page);
+  if (list.length === 0) {
+    const info = await page.evaluate(() => window.__vf.info());
+    const embers = await page.evaluate(
+      (i) => window.__vf.findBlocks(['emberore'], Math.floor(i.x), Math.floor(i.z), 12),
+      info,
+    );
+    const fire = embers[0] ?? null;
+    const distance = fire ? Math.hypot(fire.x - info.x, fire.z - info.z).toFixed(1) : 'none';
+    throw new Error(
+      `trade: no villager after ${WAIT_MS / 1000} s (count 0, player ${info.x.toFixed(1)},${info.y.toFixed(1)},${info.z.toFixed(1)}, campfire ${distance} blocks away)`,
+    );
+  }
+  console.log(`[trade] ${list.length} villagers at the village`);
+
+  const villager = list[0];
+  await page.evaluate((v) => window.__vf.settle(Math.floor(v.x), Math.floor(v.z), 2), villager);
+  await page.evaluate((v) => window.__vf.teleport(v.x + 1.5, v.y, v.z + 1.5), villager);
+  await page.evaluate(
+    (v) => window.__vf.aimAt(Math.floor(v.x), Math.floor(v.y) + 1, Math.floor(v.z)),
+    villager,
+  );
+
+  let opened = false;
+  const deadline = Date.now() + WAIT_MS;
+  while (!opened && Date.now() < deadline) {
+    opened = await page.evaluate(() => window.__vf.talk());
+    if (!opened) {
+      await page.evaluate(
+        (v) => window.__vf.aimAt(Math.floor(v.x), Math.floor(v.y) + 1, Math.floor(v.z)),
+        villager,
+      );
+      await new Promise((done) => setTimeout(done, POLL_MS));
+    }
+  }
+  if (!opened) {
+    const state = await page.evaluate(() => window.__vf.tradeState());
+    throw new Error(`trade: E opened no panel within ${WAIT_MS / 1000} s (${JSON.stringify(state)})`);
+  }
+
   const panel = await page.evaluate(() => window.__vf.panel());
   if (!panel || !panel.canTrade) throw new Error(`trade: panel not ready (${JSON.stringify(panel)})`);
+
+  // The panel must hold the player still: hold W and check the position.
   const before = await page.evaluate(() => window.__vf.info());
   await page.evaluate(() => window.__vf.press('KeyW', true));
-  await new Promise((done) => setTimeout(done, 400));
+  await new Promise((done) => setTimeout(done, 250));
   await page.evaluate(() => window.__vf.press('KeyW', false));
   const after = await page.evaluate(() => window.__vf.info());
   const moved = Math.hypot(after.x - before.x, after.z - before.z);
   if (moved > 0.05) throw new Error(`trade: the player moved ${moved.toFixed(2)} with the panel open`);
+
   const logsBefore = await page.evaluate(() => window.__vf.inventoryCount('block:timber'));
   const blanketsBefore = await page.evaluate(() => window.__vf.inventoryCount('block:blanket_rose'));
   if (!(await page.evaluate(() => window.__vf.tradeYes()))) throw new Error('trade: the yes button did not fire');
@@ -32,8 +83,10 @@ export async function stepTrade(page) {
   if (blanketsAfter - blanketsBefore !== 1) throw new Error('trade: no blanket given');
   await page.screenshot({ path: 'shots/playthrough/trade.png' });
   await page.evaluate(() => window.__vf.closePanel());
+
   const state = await page.evaluate(() => window.__vf.tradeState());
   if (state.trades[0] !== 1) throw new Error(`trade: count is ${state.trades[0]}, want 1`);
+
   await page.evaluate(async () => {
     await window.__vf.save();
   });
@@ -43,46 +96,23 @@ export async function stepTrade(page) {
   return { logsBefore, logsAfter, blanketsAfter, trades: reloaded.trades };
 }
 
-/** Stand at the village centre and poll until the villagers are published. */
-async function walkToVillage(page) {
+/** The village centre, read from the same generator the game uses. */
+async function villageSite() {
   const { world, sample } = await openWorld(SEED);
   const site = world.spawnVillageSite(SEED, { sample: (x, z) => sample(x, z) });
   if (!site) throw new Error('trade: the generator found no spawn village');
-  const plazaY = sample(site.x, site.z).height;
-  await page.evaluate((s) => window.__vf.settle(s.x, s.z, 4), site);
-  await page.evaluate(
-    (s) => window.__vf.teleport(s.x + 0.5, s.y + 1, s.z + 0.5),
-    { x: site.x, y: plazaY, z: site.z },
-  );
-  const deadline = Date.now() + VILLAGER_TIMEOUT_MS;
+  return { x: site.x, y: sample(site.x, site.z).height, z: site.z };
+}
+
+/** Poll the published villagers with a hard timeout. */
+async function waitForVillagers(page) {
+  const deadline = Date.now() + WAIT_MS;
   while (Date.now() < deadline) {
     const list = await page.evaluate(() => (window.__vfVillagers ? window.__vfVillagers.list() : []));
     if (list.length > 0) return list;
     await new Promise((done) => setTimeout(done, POLL_MS));
   }
-  throw new Error(`trade: no villager was published within ${VILLAGER_TIMEOUT_MS / 1000} s at the village`);
-}
-
-/** Stand by the first villager and press E, polling for the panel. */
-async function openTrade(page) {
-  const deadline = Date.now() + VILLAGER_TIMEOUT_MS;
-  let opened = false;
-  while (!opened && Date.now() < deadline) {
-    const villager = await page.evaluate(() => {
-      const list = window.__vfVillagers ? window.__vfVillagers.list() : [];
-      return list.length > 0 ? list[0] : null;
-    });
-    if (!villager) throw new Error('trade: the villager list went empty');
-    await page.evaluate((v) => window.__vf.settle(Math.floor(v.x), Math.floor(v.z), 2), villager);
-    await page.evaluate((v) => window.__vf.teleport(v.x + 1.6, v.y, v.z + 1.6), villager);
-    await page.evaluate(
-      (v) => window.__vf.aimAt(Math.floor(v.x), Math.floor(v.y) + 1, Math.floor(v.z)),
-      villager,
-    );
-    await new Promise((done) => setTimeout(done, POLL_MS));
-    opened = await page.evaluate(() => window.__vf.talk());
-  }
-  if (!opened) throw new Error('trade: E did not open a villager panel within the timeout');
+  return [];
 }
 
 async function continueSaved(page) {
