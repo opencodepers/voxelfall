@@ -17,7 +17,7 @@ import { raycastVoxel, type RayHit } from './raycast';
 export type ToolMode = 'hand' | 'pick' | 'axe' | 'shovel' | 'shears';
 
 const TOOL_ORDER: readonly ToolMode[] = ['hand', 'pick', 'axe', 'shovel', 'shears'];
-const REACH = 5.5;
+export const REACH = 5.5;
 
 export interface InteractionWorld {
   getBlock(x: number, y: number, z: number): BlockId;
