@@ -20,8 +20,18 @@ export abstract class FrameLoop extends FrameHud {
     this.lastFrame = now;
     this.elapsed += dt;
 
-    const step = this.autoQuality.frame(dt * 1000, now);
-    if (step) this.applyAutoQuality(step);
+    if (this.qualityLock) {
+      // A capture holds one preset: no stepping, so the picture is the same
+      // from the first frame to the last. Wait for the player, because the
+      // render distance can only be set once the chunk manager is streaming.
+      if (!this.qualityLockApplied && this.player) {
+        this.qualityLockApplied = true;
+        this.applyAutoQuality(this.qualityLock);
+      }
+    } else {
+      const step = this.autoQuality.frame(dt * 1000, now);
+      if (step) this.applyAutoQuality(step);
+    }
 
     if (this.player && this.interaction) {
       this.playFrame(dt);
