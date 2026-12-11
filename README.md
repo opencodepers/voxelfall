@@ -12,10 +12,11 @@ Settings under **Texture pack**.
 
 ## Play
 
-1. Open the game.
-2. Keep the seed or type your own.
-3. Click **New world**. If a save exists, click **Continue** instead.
-4. Click the world once to capture the mouse.
+1. Open the game. The title screen shows the live world, the controls and the
+   menu.
+2. Type a world name and a seed, or keep the default seed `36657`.
+3. Click **New world**. If a save exists, **Continue** loads it instead.
+4. Click the world once to capture the mouse. Press `Esc` for the pause menu.
 
 ## Controls
 
@@ -30,14 +31,19 @@ Settings under **Texture pack**.
 | Right mouse | Place the selected block |
 | `1`–`9`, wheel | Select a hotbar slot |
 | `T` | Next hotbar slot |
-| `E` | Inventory and recipe book |
-| `O` or `Esc` | Settings |
+| `E` | Inventory and crafting grid |
+| `Esc` | Pause menu: Resume, Settings, Save world, Back to title |
 | `Esc` in inventory | Close inventory |
+| `O` | Settings |
+| `M` | Mute or unmute sound |
+| Touch | Left stick moves, right side looks, buttons jump, mine (hold), place, bag and gear. The small top strip picks a hotbar slot. |
 
 ### Touch
 
-Phones and tablets show a left move stick, a right look pad and buttons for
-jump, mine, place, inventory and settings.
+Phones and tablets show a left move stick, a right look pad, a top hotbar strip
+and buttons for jump, mine (hold), place, inventory and settings. Turn them on
+for any device in Settings under **Touch controls**. Automatic on coarse
+pointers.
 
 ### Gamepad
 
@@ -53,6 +59,9 @@ mines, `LT` places, `Y`/Triangle opens the inventory, `Start` opens settings.
 - **Ultra**: three cascades, SSAO, the longest view distance.
 
 The game picks a starting preset from the GPU. You can change it at any time.
+Settings also sets render distance (4 to 12 chunks), field of view, mouse speed,
+volume and touch controls. The panel shows live frame time and drawn and
+visible chunk counts next to the distance slider.
 
 ## Shader packs
 
@@ -64,9 +73,9 @@ The game picks a starting preset from the GPU. You can change it at any time.
 ## Items, crafting and tools
 
 Mining fills your 36-slot inventory. Dropped items fall, bob and are picked up
-when you walk over them. Tools have tiers and durability. The recipe book has 14
-recipes, including planks, sticks, wooden and stone tools, torches, glass, stone
-bricks, fences, an iron blade and a glow lantern.
+when you walk over them. Tools have tiers and durability. The crafting grid has
+13 recipes: planks, sticks, a crafting table, torches, a chest, and wooden and
+stone picks, axes, shovels and swords.
 
 ## Mobs
 
@@ -83,17 +92,23 @@ bridges. The default seed 36657 starts you beside a blossom village.
 
 ## Saving
 
-A fresh domain starts with no save. The game saves the seed, player position,
-block edits, inventory, clock and settings in your browser. It saves on a timer, when the tab is hidden and when
-you choose **Save & menu**. Settings live in `localStorage`; the world save lives
-in IndexedDB. A corrupt save returns to the menu instead of crashing.
+A fresh domain starts with no save. The title screen shows **Continue** only when
+a readable save exists. The world save is one `localStorage` key,
+`voxelfall:world:v2`, with a version number and a size readout. It holds the
+world name and seed, player position and look, time of day, hotbar and
+inventory, changed blocks, and each animal's kind and position. Settings use
+their own `localStorage` key.
+
+The game autosaves every 60 seconds. It also saves when the tab is hidden, after
+block changes, from **Save world** in the pause menu, and when you go **Back to
+title**. A corrupt save returns to the menu instead of crashing.
 
 ## Browser requirements
 
 - A browser with **WebGL2** enabled.
 - A keyboard and mouse, a touch screen or a standard gamepad.
-- IndexedDB and `localStorage` for saving. The game still runs if storage is
-  blocked, but progress will not persist.
+- `localStorage` for saving. The game still runs if storage is blocked, but
+  progress will not persist.
 - Audio starts after your first click or tap, because browsers block sound before
   a user gesture.
 
