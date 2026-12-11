@@ -1,9 +1,7 @@
 /**
  * Village frames: the houses from the path in daylight, a room at night with
- * the bed and the warm lights, the doorway, one house from the plaza at night
- * and the village in rain. The camera stands by rule: about 16 blocks from a
- * house for the wide shots, on the floor for the room, in the threshold for the
- * door, on the plaza at night.
+ * the bed and the warm lights, the doorway, one house from the plaza at night,
+ * the campfire at dusk, the trade panel and the message board.
  *
  * Usage: npm run build && node tools/capture/village.mjs [seed] [preset]
  */
@@ -30,13 +28,17 @@ if (existsSync(libs)) {
   process.env.LD_LIBRARY_PATH = [...arch, process.env.LD_LIBRARY_PATH ?? ''].join(':');
   const fonts = join(libs, 'etc/fonts');
   if (existsSync(fonts)) process.env.FONTCONFIG_PATH = fonts;
+  // The sandbox has no /usr/share/fonts, so point fontconfig at the bundled
+  // DejaVu files; without this every label and panel line draws blank.
+  const conf = join(here, 'fonts.conf');
+  if (existsSync(conf)) process.env.FONTCONFIG_FILE = conf;
 }
 
 const puppeteer = (await import('puppeteer')).default;
 mkdirSync(outDir, { recursive: true });
 
 // Read the layout from the same generator the game uses, never by hand.
-const { world, sample, spawn: spawnPoint } = await openWorld(seed);
+const { world, sample } = await openWorld(seed);
 const query = { sample: (x, z) => sample(x, z) };
 const site = world.spawnVillageSite(seed, query);
 if (!site) throw new Error('no spawn village for this seed');
@@ -133,8 +135,8 @@ try {
     console.log(`[village] ${name}.png`);
   };
 
-  // Outside: stand about 16 blocks from the nearest house, on natural ground
-  // with open sky, so one chimney is near and its smoke reads.
+  // Outside: stand far enough back that all three plots sit inside one frame,
+  // and aim at the middle of the village so the chimneys and their smoke read.
   const houses = world.VILLAGE_HOUSES.map((p) => ({ x: site.x + p.dx + 0.5, z: site.z + p.dz + 0.5 }));
   let outsideEye = null;
   let bestScore = -Infinity;
@@ -202,6 +204,57 @@ try {
   const nightEye = { x: site.x - 3, y: plazaY + 1, z: site.z - 3 };
   await stand(nightEye, lookAt(nightEye, { x: houseX + 0.5, y: base + 4, z: houseZ }));
   await grab('village-night');
+
+  // Campfire at dusk: read the ember block from the world, stand four blocks
+  // from it on the plaza side, and look at the fire.
+  await page.evaluate(() => window.__vf.setTime(19.6));
+  const embers = await page.evaluate(
+    (s) => window.__vf.findBlocks(['emberore'], s.x, s.z, 10),
+    { x: site.x, z: site.z },
+  );
+  const fire = embers[0] ?? { x: site.x - 3, y: plazaY + 2, z: site.z + 3 };
+  console.log(`[village] fire at ${fire.x},${fire.y},${fire.z} (${embers.length} ember blocks)`);
+  const toCentreX = site.x + 0.5 - (fire.x + 0.5);
+  const toCentreZ = site.z + 0.5 - (fire.z + 0.5);
+  const span = Math.hypot(toCentreX, toCentreZ) || 1;
+  const fireEye = {
+    x: fire.x + 0.5 + (toCentreX / span) * 4,
+    y: plazaY + 1,
+    z: fire.z + 0.5 + (toCentreZ / span) * 4,
+  };
+  await stand(fireEye, lookAt(fireEye, { x: fire.x + 0.5, y: fire.y + 0.4, z: fire.z + 0.5 }));
+  await sleep(6000);
+  console.log(`[village] fire frame villagers ${JSON.stringify(await page.evaluate(() => (window.__vfVillagers ? window.__vfVillagers.list() : null)))}`);
+  await grab('village-fire');
+
+  // Trade: stand by a villager in daylight and open the panel.
+  await page.evaluate(() => window.__vf.setTime(10.5));
+  const villager = await page.evaluate(() => {
+    const list = window.__vfVillagers ? window.__vfVillagers.list() : [];
+    return list.length > 0 ? list[0] : null;
+  });
+  if (villager) {
+    await page.evaluate((v) => window.__vf.settle(Math.floor(v.x), Math.floor(v.z), 2), villager);
+    const tradeEye = { x: villager.x + 1.6, y: villager.y, z: villager.z + 1.6 };
+    await page.evaluate((p) => window.__vf.teleport(p.x, p.y, p.z), tradeEye);
+    // Aim a little to the side, so the panel does not cover the villager.
+    await page.evaluate(
+      (v) => window.__vf.aimAt(Math.floor(v.x) + 2, Math.floor(v.y) + 1, Math.floor(v.z)),
+      villager,
+    );
+    await sleep(1500);
+    console.log(`[village] trade panel ${await page.evaluate(() => window.__vf.talk())}`);
+    await sleep(700);
+    await grab('village-trade');
+    await page.evaluate(() => window.__vf.closePanel());
+  } else {
+    console.log('[village] no villager for the trade frame');
+  }
+
+  // Board: three blocks from the post, looking at the three lines.
+  const boardEye = { x: site.x + 0.6, y: plazaY + 1, z: site.z + 0.6 };
+  await stand(boardEye, lookAt(boardEye, { x: site.x + 3.13, y: plazaY + 3.5, z: site.z + 3.13 }));
+  await grab('village-board');
 
   // Rain: the same stand in rain, so the lit windows and the smoke read against
   // the grey sky. The plume needs a moment to build again.
