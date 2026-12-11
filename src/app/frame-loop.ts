@@ -11,6 +11,7 @@ import { biomeAt } from '../world/worldgen';
 import { blockForItem } from '../game/items';
 import { DAY_LENGTH_SECONDS } from './app-core';
 import { FrameHud } from './frame-hud';
+import { updateLife } from './frame-life';
 
 export abstract class FrameLoop extends FrameHud {
   protected readonly stepFrame = (now: number): void => {
@@ -140,9 +141,7 @@ export abstract class FrameLoop extends FrameHud {
     }
     if (player.inWater && !this.wasInWater) audio.splash();
     this.wasInWater = player.inWater;
-
-    this.mobs.update(dt, player.position, this.timeOfDay, this.currentBiome, manager);
-    this.renderer.setMobs(this.mobs.getRenderStates());
+    this.renderer.setMobs(updateLife(this.mobs, this.animals, dt, player.position, this.timeOfDay, this.currentBiome, manager, this.spawnPoint));
     const damage = this.mobs.consumePlayerDamage();
     if (damage > 0) {
       this.health = Math.max(0, this.health - damage);

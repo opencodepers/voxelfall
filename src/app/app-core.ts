@@ -21,6 +21,7 @@ import { createDefaultRegistry } from '../world/blocks';
 import { createInitialGameState } from '../game/state';
 import { createStartingInventory, type InventoryModel } from '../game/items';
 import { MobManager } from '../game/mobs';
+import { AnimalManager } from '../game/animals';
 import { DropManager } from '../game/drops';
 import { GamepadInput } from '../input/gamepad';
 import { DEFAULT_TEXTURE_PACK, type TexturePackId } from '../game/texture-pack';
@@ -94,6 +95,7 @@ export abstract class AppCore {
   protected interaction: BlockInteraction | null = null;
   protected inventoryModel: InventoryModel = createStartingInventory();
   protected readonly mobs = new MobManager({ seed: DEFAULT_SEED });
+  protected readonly animals = new AnimalManager();
   protected readonly drops = new DropManager();
   protected seed = DEFAULT_SEED;
   protected timeOfDay = START_TIME_OF_DAY;
