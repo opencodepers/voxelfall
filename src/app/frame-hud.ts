@@ -5,6 +5,7 @@
  */
 
 import type { CameraFrame, QualityPreset } from '../contracts';
+import { weather } from '../game/weather';
 import { QUALITY_PRESETS, qualityConfig } from '../render/quality';
 import { drawPerfOverlay, perfOverlaySize, type PerfOverlayData } from '../ui/perf-overlay';
 import { setStreamRadius } from '../world/stream-radius';
@@ -129,6 +130,7 @@ export abstract class FrameHud extends AppShell {
     this.hud.setStats(this.state.stats);
     this.hud.setClock(this.timeOfDay);
     this.hud.setPosition(this.player.position, this.currentBiome);
+    this.hud.setWeather(weather.label());
     this.hud.setMode(this.player.flying, this.player.sneaking, this.player.inWater);
     this.hud.setHealth(this.health, this.maxHealth);
     if (force) this.hud.setSelected(this.inventoryModel.selected);

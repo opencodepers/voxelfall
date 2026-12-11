@@ -5,6 +5,7 @@
 
 import { CHUNK_HEIGHT, Events, type ItemId, type QualityPreset } from '../contracts';
 import { makeStack } from '../game/items';
+import { weather, type WeatherState } from '../game/weather';
 import { saveSize } from '../game/save';
 import type { AppView, DebugApi } from './debug-api';
 
@@ -23,6 +24,7 @@ type PlayProbes = Pick<
   | 'craft'
   | 'save'
   | 'setTime'
+  | 'setWeather'
   | 'preset'
   | 'settle'
   | 'findBlocks'
@@ -107,6 +109,10 @@ export function createPlayProbes(view: AppView): PlayProbes {
       view.timeOfDay = (((hours / 24) % 1) + 1) % 1;
       view.state.timeOfDay = view.timeOfDay;
       return view.timeOfDay;
+    },
+    setWeather: (name) => {
+      weather.force(name as WeatherState);
+      return weather.label();
     },
     preset: (name) => {
       view.renderer.setQualityPreset(name as QualityPreset);

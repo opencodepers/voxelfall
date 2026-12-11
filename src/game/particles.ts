@@ -58,6 +58,8 @@ function particleKind(itemId: ItemId): string {
   if (name === 'loam') return 'particle:soil';
   if (name === 'smoke') return 'particle:fog';
   if (name === 'glow') return 'particle:sunGold';
+  if (name === 'rain') return 'particle:rain';
+  if (name === 'puddle') return 'particle:puddle';
   return 'particle:paper';
 }
 
@@ -123,9 +125,9 @@ export class ParticlePool {
 
   /**
    * One chimney puff: a slow rise, almost no fall, a long soft life and a
-   * sideways lean from the wind, so a column never looks like a straight pipe.
+   * sideways lean that follows the wind, so a column never looks like a pipe.
    */
-  smoke(spot: ParticleSpot): void {
+  smoke(spot: ParticleSpot, wind = 0.5): void {
     if (this.count >= MAX_PARTICLES) return;
     const particle = this.items[this.count];
     if (!particle) return;
@@ -134,7 +136,7 @@ export class ParticlePool {
     particle.x = spot.x + 0.5 + (Math.random() - 0.5) * 0.35;
     particle.y = spot.y + Math.random() * 0.3;
     particle.z = spot.z + 0.5 + (Math.random() - 0.5) * 0.35;
-    particle.vx = SMOKE_WIND + (Math.random() - 0.5) * 0.04;
+    particle.vx = SMOKE_WIND * (0.4 + wind * 1.6) + (Math.random() - 0.5) * 0.04;
     particle.vz = (Math.random() - 0.5) * 0.05;
     particle.vy = SMOKE_RISE + Math.random() * 0.08;
     particle.gravity = 0.02;
@@ -163,6 +165,47 @@ export class ParticlePool {
     particle.maxLife = 1.4;
     particle.life = particle.maxLife;
     particle.spin = Math.random() * Math.PI * 2;
+  }
+
+  /**
+   * One rain streak: a fast fall, a lean from the wind and a short life, so it
+   * reads as a line and not a dot.
+   */
+  rain(spot: ParticleSpot, wind: number): void {
+    if (this.count >= MAX_PARTICLES) return;
+    const particle = this.items[this.count];
+    if (!particle) return;
+    this.count += 1;
+    particle.itemId = 'rain';
+    particle.x = spot.x + Math.random();
+    particle.y = spot.y + Math.random() * 0.6;
+    particle.z = spot.z + Math.random();
+    particle.vx = (0.2 + wind) * 1.6;
+    particle.vz = wind * 0.4;
+    particle.vy = -16;
+    particle.gravity = 0;
+    particle.maxLife = 0.42;
+    particle.life = particle.maxLife;
+    particle.spin = 0;
+  }
+
+  /** One flat puddle plate on the ground; it fades after a few seconds. */
+  puddle(spot: ParticleSpot): void {
+    if (this.count >= MAX_PARTICLES) return;
+    const particle = this.items[this.count];
+    if (!particle) return;
+    this.count += 1;
+    particle.itemId = 'puddle';
+    particle.x = spot.x + 0.5;
+    particle.y = spot.y + 0.02;
+    particle.z = spot.z + 0.5;
+    particle.vx = 0;
+    particle.vz = 0;
+    particle.vy = 0;
+    particle.gravity = 0;
+    particle.maxLife = 7;
+    particle.life = particle.maxLife;
+    particle.spin = 0;
   }
 
   dust(itemId: ItemId, position: Vec3, count = 4): void {

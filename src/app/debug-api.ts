@@ -90,6 +90,8 @@ export interface DebugApi {
   /** Run the real save and report the stored size. */
   save(): Promise<{ bytes: number; version: number } | null>;
   setTime(hours: number): number;
+  /** Force a weather state: clear, cloudy, rain or storm. */
+  setWeather(name: string): string;
   preset(name: string): string;
   surface(x: number, z: number): number;
   settle(x: number, z: number, radius?: number): Promise<boolean>;
