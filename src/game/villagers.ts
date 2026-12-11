@@ -101,6 +101,30 @@ export class VillagerManager {
     };
   }
 
+  /**
+   * The villager the player looks at within reach: the closest one whose
+   * chest is near the look ray. Null when none is in view.
+   */
+  nearest(eye: Vec3, direction: Vec3, maxDist: number): number | null {
+    let best: number | null = null;
+    let bestScore = -Infinity;
+    this.states.forEach((state, index) => {
+      const dx = state.x - eye.x;
+      const dy = state.y + 0.9 - eye.y;
+      const dz = state.z - eye.z;
+      const distance = Math.hypot(dx, dy, dz);
+      if (distance > maxDist || distance < 0.01) return;
+      const dot = (dx * direction.x + dy * direction.y + dz * direction.z) / distance;
+      if (dot < 0.35) return;
+      const score = dot * 2 - distance * 0.1;
+      if (score > bestScore) {
+        bestScore = score;
+        best = index;
+      }
+    });
+    return best;
+  }
+
   /** Positions for the check and the capture rig. */
   positions(): Vec3[] {
     return this.states.map((state) => ({ x: state.x, y: state.y, z: state.z }));

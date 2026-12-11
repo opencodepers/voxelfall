@@ -5,7 +5,7 @@
  */
 
 import { audio } from '../audio/audio';
-import type { MobRenderState } from '../contracts';
+import type { MobRenderState, Vec3 } from '../contracts';
 import type { AnimalManager } from '../game/animals';
 import { Campfire } from '../game/campfire';
 import { ChimneySmoke } from '../game/chimney-smoke';
@@ -30,6 +30,16 @@ const villagers = new VillagerManager();
 const birds = new VillageBirds();
 /** The village the campfire belongs to, found from the fire block itself. */
 let villageSite: { x: number; y: number; z: number } | null = null;
+
+/** The village centre and plaza floor, or null before the first frame. */
+export function villageSitePoint(): { x: number; y: number; z: number } | null {
+  return villageSite ? { ...villageSite } : null;
+}
+
+/** The villager the player looks at within reach, or null. */
+export function villagerInView(eye: Vec3, direction: Vec3, maxDist: number): number | null {
+  return villagers.nearest(eye, direction, maxDist);
+}
 
 export function updateLife(
   mobs: MobManager,
