@@ -30,6 +30,8 @@ const villagers = new VillagerManager();
 const birds = new VillageBirds();
 /** The village the campfire belongs to, found from the fire block itself. */
 let villageSite: { x: number; y: number; z: number } | null = null;
+/** Frames the life update has run; a stalled loop shows in the debug pass. */
+let lifeFrames = 0;
 
 /** The village centre and plaza floor, or null before the first frame. */
 export function villageSitePoint(): { x: number; y: number; z: number } | null {
@@ -76,12 +78,15 @@ export function updateLife(
   villagers.update(dt, timeOfDay, blockAt);
   if (villageSite) birds.update(dt, timeOfDay, villageSite, villageSite.y);
   villagers.publish();
-  // Test probe: the campfire search result, so a missing fire is visible.
+  // Test probes: the campfire search result and a frame stamp, so a missing
+  // fire or a stopped life update is visible in a capture log.
   if (typeof window !== 'undefined' && window.location.search.includes('debug=1')) {
+    lifeFrames += 1;
     (window as unknown as { __vfCampfire?: unknown }).__vfCampfire = {
       fire: () => (campfire.spot ? { ...campfire.spot } : null),
       site: villageSitePoint(),
-      scan: (sx: number, sy: number, sz: number) => findFire(blockAt, Math.floor(sx), Math.floor(sy), Math.floor(sz)),
+      scan: (x: number, y: number, z: number) => findFire(blockAt, Math.floor(x), Math.floor(y), Math.floor(z)),
+      life: { frames: lifeFrames, x, y, z, fire, at: blockAt(-3, 32, -61) },
     };
   }
   player.feel.update(dt, player, world, particles);
