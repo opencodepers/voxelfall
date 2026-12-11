@@ -9,3 +9,5 @@ export { chunkStages, slowColumns, setBenchChunks } from '../../src/world/worldg
 export type { Biome, TerrainSample, SpawnPoint } from '../../src/world/worldgen';
 export { CHUNK_SIZE, CHUNK_HEIGHT, chunkIndex } from '../../src/contracts';
 export { BlockIds } from '../../src/world/blocks';
+export { spawnVillageSite } from '../../src/world/structures';
+export type { StructureSite } from '../../src/world/structures';
