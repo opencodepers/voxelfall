@@ -7,7 +7,7 @@
 import { audio } from '../audio/audio';
 import type { MobRenderState, Vec3 } from '../contracts';
 import type { AnimalManager } from '../game/animals';
-import { Campfire, findFire } from '../game/campfire';
+import { Campfire, findFire, type BlockAt } from '../game/campfire';
 import { ChimneySmoke } from '../game/chimney-smoke';
 import { Rain } from '../game/rain';
 import { VillageBirds } from '../game/village-birds';
@@ -16,7 +16,7 @@ import { VillagerManager } from '../game/villagers';
 import { WarmLight } from '../game/warm-light';
 import { weather } from '../game/weather';
 import type { MobManager, MobWorld } from '../game/mobs';
-import type { ParticlePool } from '../game/particles';
+import type { ParticlePool, ParticleSpot } from '../game/particles';
 import type { Player } from '../player/player';
 import { VILLAGE_HOUSES } from '../world/structures-plans';
 import type { SpawnPoint } from '../world/worldgen';
@@ -32,6 +32,29 @@ const birds = new VillageBirds();
 let villageSite: { x: number; y: number; z: number } | null = null;
 /** Frames the life update has run; a stalled loop shows in the debug pass. */
 let lifeFrames = 0;
+/** The reader and position of the last life frame, for the build probe. */
+let lastLife: { get: BlockAt; x: number; y: number; z: number } | null = null;
+
+/**
+ * The village build the frame runs: the same ember search and the same villager
+ * and bird placement, so a test can ask for it instead of waiting for it.
+ */
+export function villageBuild(
+  get: BlockAt,
+  x: number,
+  y: number,
+  z: number,
+  radius = 12,
+): ParticleSpot | null {
+  const fire = findFire(get, Math.floor(x), Math.floor(y), Math.floor(z), radius);
+  if (!fire) return null;
+  const site = { x: fire.x - FIRE_OFFSET.x, z: fire.z - FIRE_OFFSET.z };
+  const plazaY = fire.y - 1;
+  villagers.ensure(site, plazaY, VILLAGE_HOUSES);
+  birds.ensure(site, plazaY, VILLAGE_HOUSES[0]!);
+  villageSite = { x: site.x, y: plazaY, z: site.z };
+  return fire;
+}
 
 /** The village centre and plaza floor, or null before the first frame. */
 export function villageSitePoint(): { x: number; y: number; z: number } | null {
@@ -65,16 +88,10 @@ export function updateLife(
   warmLight.update(dt, particles, blockAt, x, y, z);
   rain.update(dt, particles, blockAt, x, y, z);
   campfire.update(dt, particles, blockAt, x, y, z);
-  // The campfire keeps its own scan; fall back to a direct one, so the village
-  // life never depends on the order the emitters run in.
-  const fire = campfire.spot ?? findFire(blockAt, Math.floor(x), Math.floor(y), Math.floor(z), 12);
-  if (fire) {
-    const site = { x: fire.x - FIRE_OFFSET.x, z: fire.z - FIRE_OFFSET.z };
-    const plazaY = fire.y - 1;
-    villagers.ensure(site, plazaY, VILLAGE_HOUSES);
-    birds.ensure(site, plazaY, VILLAGE_HOUSES[0]!);
-    villageSite = { x: site.x, y: plazaY, z: site.z };
-  }
+  lastLife = { get: blockAt, x, y, z };
+  // The campfire keeps its own scan; fall back to the same village build, so the
+  // village life never depends on the order the emitters run in.
+  const fire = campfire.spot ?? villageBuild(blockAt, x, y, z);
   villagers.update(dt, timeOfDay, blockAt);
   if (villageSite) birds.update(dt, timeOfDay, villageSite, villageSite.y);
   villagers.publish();
@@ -87,6 +104,19 @@ export function updateLife(
       site: villageSitePoint(),
       scan: (x: number, y: number, z: number) => findFire(blockAt, Math.floor(x), Math.floor(y), Math.floor(z)),
       life: { frames: lifeFrames, x, y, z, fire, at: blockAt(-3, 32, -61) },
+      // Ask for the village now, through the frame's own build path.
+      build: (radius = 12) => {
+        if (!lastLife) return { spot: null, villagers: 0, reason: 'no life frame yet' };
+        const spot = villageBuild(lastLife.get, lastLife.x, lastLife.y, lastLife.z, radius);
+        if (!spot) {
+          console.log(
+            `__vfCampfire.build: no ember block within ${radius} of ` +
+              `${Math.floor(lastLife.x)},${Math.floor(lastLife.y)},${Math.floor(lastLife.z)}`,
+          );
+          return { spot: null, villagers: villagers.count, reason: 'no ember block in range' };
+        }
+        return { spot, villagers: villagers.count, site: villageSitePoint() };
+      },
     };
   }
   player.feel.update(dt, player, world, particles);

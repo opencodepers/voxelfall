@@ -22,6 +22,11 @@ export function installDebugHook(app: VoxelApp): void {
     ...createPlayProbes(view),
   };
   (window as unknown as { __vf?: DebugApi }).__vf = api;
+  // A small world group, so a test can ask for a built chunk by name.
+  (window as unknown as { __vfWorld?: unknown }).__vfWorld = {
+    waitBuilt: (x: number, z: number, timeoutMs?: number) => api.waitBuilt(x, z, timeoutMs),
+    blockAt: (x: number, y: number, z: number) => api.blockAt(x, y, z),
+  };
 }
 
 export type { DebugApi, FrameStats, TargetReport } from './debug-api';
