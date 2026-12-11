@@ -10,5 +10,7 @@ export type { Biome, TerrainSample, SpawnPoint } from '../../src/world/worldgen'
 export { CHUNK_SIZE, CHUNK_HEIGHT, chunkIndex } from '../../src/contracts';
 export { BlockIds } from '../../src/world/blocks';
 export { spawnVillageSite } from '../../src/world/structures';
-export { VILLAGE_HOUSES } from '../../src/world/structures-village';
+export { VILLAGE_HOUSES } from '../../src/world/structures-plans';
+export { ridgeHeight } from '../../src/world/structures-house';
+export { CHIMNEY_BLOCK, findChimneyTops } from '../../src/game/chimney-smoke';
 export type { StructureSite } from '../../src/world/structures';
