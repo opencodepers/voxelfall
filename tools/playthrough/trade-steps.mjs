@@ -122,70 +122,29 @@ async function waitForVillagers(page) {
   return [];
 }
 
-/** What the page is after the reload, so a stuck continue names itself. */
-async function pageState(page) {
-  return page.evaluate(() => {
-    let save = null;
-    try {
-      for (const key of Object.keys(localStorage)) {
-        if (!key.includes('save')) continue;
-        const raw = JSON.parse(localStorage.getItem(key));
-        save = { key, version: raw.version ?? null, frame: raw.frame ?? null, pos: raw.player ?? null };
-      }
-    } catch (error) {
-      save = String(error);
-    }
-    return {
-      title: document.title,
-      canvas: Boolean(document.querySelector('canvas')),
-      menu: Boolean(document.querySelector('[data-action="play"]')),
-      cont: Boolean(document.querySelector('[data-action="continue"]')),
-      keys: Object.keys(localStorage),
-      save,
-      vf: Boolean(window.__vf),
-      ready: window.__vf ? window.__vf.ready() : null,
-      mode: window.__vf ? window.__vf.mode() : null,
-      world: Boolean(window.__vfWorld),
-    };
-  });
-}
-
 async function continueSaved(page, at) {
-  const started = Date.now();
   await page.reload({ waitUntil: 'load', timeout: 60000 });
   await page.waitForFunction(() => Boolean(window.__vf), { timeout: 60000 });
-  console.log(`[reload] app back after ${Date.now() - started} ms`);
-  await new Promise((done) => setTimeout(done, 2000));
-  console.log(`[reload 2s] ${JSON.stringify(await pageState(page))}`);
-  await new Promise((done) => setTimeout(done, 8000));
-  console.log(`[reload 10s] ${JSON.stringify(await pageState(page))}`);
-
-  // Click the control by its own label, so a renamed action is not a silent miss.
-  const clicked = await page.evaluate(() => {
-    const button = Array.from(document.querySelectorAll('button')).find((element) =>
-      /continue/i.test(element.textContent ?? ''),
-    );
-    if (!button) return 'no continue button';
-    button.click();
-    return 'clicked';
-  });
-  console.log(`[reload] continue ${clicked}`);
-  const canvasAt = Date.now();
-  const canvas = await page
-    .waitForSelector('canvas', { timeout: 60000 })
-    .then(() => `${Date.now() - canvasAt} ms`)
-    .catch(() => 'no canvas');
+  await page.waitForFunction(
+    () => {
+      const button = document.querySelector('[data-action="continue"]');
+      return Boolean(button && !button.hasAttribute('hidden'));
+    },
+    { timeout: 60000 },
+  );
+  await page.click('[data-action="continue"]');
   // Two separate signals, each with its own clear line when it never comes.
   const built = await page
-    .evaluate((p) => window.__vfWorld.waitBuilt(p.x, p.z, 120000), at)
+    .evaluate((p) => window.__vfWorld.waitBuilt(p.x, p.z, 300000), at)
     .then((r) => `built ${r.ms} ms`)
     .catch((error) => `no built record: ${error.message}`);
-  const readyAt = Date.now();
   const ready = await page
-    .waitForFunction(() => window.__vf && window.__vf.ready(), { timeout: 120000 })
-    .then(() => `ready ${Date.now() - readyAt} ms`)
+    // The same 300 s the harness save/reload step allows: a saved world needs
+    // about 107 s alone in this sandbox, and far longer under any other load.
+    .waitForFunction(() => window.__vf && window.__vf.ready(), { timeout: 300000 })
+    .then(() => 'ready')
     .catch(() => 'no ready signal');
-  console.log(`[trade] reload signals | canvas ${canvas} | ${built} | ${ready}`);
+  console.log(`[trade] reload signals | ${built} | ${ready}`);
   if (!built.startsWith('built')) throw new Error(`trade: reload ${built}`);
-  if (!ready.startsWith('ready')) throw new Error(`trade: reload ${ready} after 120 s`);
+  if (!ready.startsWith('ready')) throw new Error(`trade: reload ${ready} after 300 s`);
 }
