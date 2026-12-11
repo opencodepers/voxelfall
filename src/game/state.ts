@@ -11,6 +11,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   showFps: true,
   antialias: 'fxaa',
   ssao: false,
+  masterMuted: false,
 };
 
 export function createInitialGameState(settings: Partial<GameSettings> = {}): GameState {

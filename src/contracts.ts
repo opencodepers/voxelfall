@@ -420,6 +420,8 @@ export interface GameSettings {
   masterVolume?: number;
   musicVolume?: number;
   sfxVolume?: number;
+  /** Saved mute state; the M key toggles it. */
+  masterMuted?: boolean;
   inputMode?: InputMode;
 }
 
