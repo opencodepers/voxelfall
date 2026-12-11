@@ -26,7 +26,7 @@ interface HousePlan {
  * Three houses around a small plaza. Footprints are 7x7 and at least one block
  * apart, so no house can intersect another.
  */
-const VILLAGE_HOUSES: readonly HousePlan[] = [
+export const VILLAGE_HOUSES: readonly HousePlan[] = [
   { dx: -7, dz: -6, facing: 1 },
   { dx: 6, dz: -5, facing: 1 },
   { dx: 0, dz: 7, facing: -1 },
