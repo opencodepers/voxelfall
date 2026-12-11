@@ -138,12 +138,16 @@ export interface AppView {
   locked: boolean;
   mining: boolean;
   placeQueued: boolean;
-  timeOfDay: number;
+  readonly keys: Set<string>;
   syncHotbar(): void;
+  toggleInventory(): void;
   openInventory(size: GridSize): void;
   closeInventory(): void;
+  selectSlot(slot: number): void;
   saveNow(): Promise<void>;
   tradeState(): { trades: number[]; chestOpened: boolean; panelOpen: boolean };
+  events: EventBus;
+  currentBiome: Biome;
+  timeOfDay: number;
+  lastPosition: Vec3;
 }
-
-export type { Biome, BlockRegistry, EventBus };
