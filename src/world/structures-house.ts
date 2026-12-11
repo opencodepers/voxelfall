@@ -1,10 +1,10 @@
 /**
- * A village house: timber frame with light infill, framed glass windows, a
- * steep plank roof, a stone chimney and a fenced plot.
+ * A village house: timber frame with light infill, a sandstone ceiling over
+ * dark beams, bright window panes in dark frames, a stepped roof with a timber
+ * eave and a one block overhang, a stone chimney and a fenced plot.
  *
- * The frame is a stone pad, a three block wall of posts and infill, and a roof
- * that steps in one block per layer. Every part stands on the layer under it,
- * so nothing hangs in the air.
+ * Only cube and cross shapes exist in this engine, so the roof has no stair or
+ * slab: the overhang, the eave and the ridge line have to carry the shape.
  */
 
 import type { ChunkData } from '../contracts';
@@ -38,19 +38,19 @@ export function frontEdge(plan: HousePlan): number {
   return plan.facing > 0 ? ext.maxZ : ext.minZ;
 }
 
-/** The Z reach of each roof layer, from the eave to the ridge. */
+/** The Z reach of each roof layer, from the overhanging eave to the ridge. */
 export function roofReaches(plan: HousePlan): number[] {
   const ext = houseExtents(plan);
   const halfD = Math.max(-ext.minZ, ext.maxZ);
   const reaches: number[] = [];
-  for (let reach = halfD; reach > 0; reach -= 1) reaches.push(reach);
+  for (let reach = halfD + 1; reach > 0; reach -= 1) reaches.push(reach);
   reaches.push(0);
   return reaches;
 }
 
 /** Top of the roof ridge, the height a chimney must clear. */
 export function ridgeHeight(plan: HousePlan, base: number): number {
-  return base + HOUSE_WALL_HEIGHT + 1 + roofReaches(plan).length - 1;
+  return base + HOUSE_WALL_HEIGHT + 2 + roofReaches(plan).length - 1;
 }
 
 export function buildHouse(chunk: ChunkData, x: number, base: number, z: number, plan: HousePlan): void {
@@ -61,8 +61,9 @@ export function buildHouse(chunk: ChunkData, x: number, base: number, z: number,
   // Floor: planks clear across the footprint.
   fill(chunk, x + ext.minX, x + ext.maxX, base, base, z + ext.minZ, z + ext.maxZ, BlockIds.planks);
 
-  // Walls: dark posts on the corners and every third column, light infill
-  // between them, and a dark beam along the top course.
+  // Walls: dark posts on the corners and the wall centres, light infill
+  // between them, and a dark beam along the top course. The posts and the beam
+  // stand on the wall line, so the frame reads from inside the room too.
   for (let y = base + 1; y <= base + HOUSE_WALL_HEIGHT; y += 1) {
     for (let dz = ext.minZ; dz <= ext.maxZ; dz += 1) {
       for (let dx = ext.minX; dx <= ext.maxX; dx += 1) {
@@ -75,10 +76,12 @@ export function buildHouse(chunk: ChunkData, x: number, base: number, z: number,
     }
   }
 
-  // Two glass windows in the front wall, each with a timber sill and jambs.
+  buildCeiling(chunk, x, base, z, ext);
+
+  // Two panes in the front wall, each in a dark timber frame, with a sill.
   for (const wx of [-2, 2]) {
     put(chunk, x + wx, base + 1, z + front, BlockIds.timber);
-    put(chunk, x + wx, base + 2, z + front, BlockIds.glass);
+    put(chunk, x + wx, base + 2, z + front, BlockIds.pane);
     for (const jx of [wx - 1, wx + 1]) put(chunk, x + jx, base + 2, z + front, BlockIds.timber);
   }
 
@@ -97,23 +100,45 @@ export function buildHouse(chunk: ChunkData, x: number, base: number, z: number,
 }
 
 /**
- * A steep plank roof: each layer steps in by the plan's pitch, so the ridge is
- * high over a low wall. The outer ring of every layer is dark timber.
+ * A sandstone ceiling with its outer course and two beams in dark timber, plus
+ * a timber eave ring one block out. The eave carries the roof overhang.
+ */
+function buildCeiling(chunk: ChunkData, x: number, base: number, z: number, ext: Extents): void {
+  const y = base + HOUSE_WALL_HEIGHT + 1;
+  for (let dz = ext.minZ; dz <= ext.maxZ; dz += 1) {
+    for (let dx = ext.minX; dx <= ext.maxX; dx += 1) {
+      const outer = dx === ext.minX || dx === ext.maxX || dz === ext.minZ || dz === ext.maxZ;
+      const beam = dz === -2 || dz === 2;
+      put(chunk, x + dx, y, z + dz, outer || beam ? BlockIds.timber : BlockIds.sandstone);
+    }
+  }
+  for (let dz = ext.minZ - 1; dz <= ext.maxZ + 1; dz += 1) {
+    for (let dx = ext.minX - 1; dx <= ext.maxX + 1; dx += 1) {
+      const ring = dx === ext.minX - 1 || dx === ext.maxX + 1 || dz === ext.minZ - 1 || dz === ext.maxZ + 1;
+      if (ring) put(chunk, x + dx, y, z + dz, BlockIds.timber);
+    }
+  }
+}
+
+/**
+ * A plank roof over a timber eave: the first layer hangs one block past the
+ * wall on every side, each layer above steps one block in, and the ridge is a
+ * dark timber cap. No stair or slab block exists, so the layers stay cubes.
  */
 function buildRoof(chunk: ChunkData, x: number, base: number, z: number, plan: HousePlan, ext: Extents): void {
-  const roofBase = base + HOUSE_WALL_HEIGHT + 1;
+  const roofBase = base + HOUSE_WALL_HEIGHT + 2;
   roofReaches(plan).forEach((reach, layer) => {
     const y = roofBase + layer;
-    for (let dx = ext.minX; dx <= ext.maxX; dx += 1) {
+    for (let dx = ext.minX - 1; dx <= ext.maxX + 1; dx += 1) {
       for (let dz = -reach; dz <= reach; dz += 1) {
-        const edge = reach === 0 || dz === -reach || dz === reach || dx === ext.minX || dx === ext.maxX;
+        const edge = reach === 0 || dz === -reach || dz === reach || dx === ext.minX - 1 || dx === ext.maxX + 1;
         put(chunk, x + dx, y, z + dz, edge ? BlockIds.timber : BlockIds.planks);
       }
     }
   });
 }
 
-/** A stone column through the roof with a marked top for the smoke emitter. */
+/** A stone column from the ceiling through the roof, with a marked top. */
 function buildChimney(chunk: ChunkData, x: number, base: number, z: number, plan: HousePlan): void {
   const top = ridgeHeight(plan, base) + 1;
   for (let y = base + HOUSE_WALL_HEIGHT + 1; y < top; y += 1) {
