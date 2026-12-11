@@ -98,6 +98,9 @@ export class ChunkManager {
       this.setBlock(x, y, z, blockId, false);
     }
     this.pendingEdits.clear();
+    for (const record of this.streamer.records.values()) {
+      if (record.data) applyEditsInChunk(this.streamer.records, this.pendingEdits, record.cx, record.cz);
+    }
   }
 
   clearEdits(): void {
