@@ -2,14 +2,11 @@
  * Fixed-quality capture: spawn and river frames.
  *
  * Every frame is taken at one preset with the adaptive stepper off, so the
- * picture is the real look and not the software renderer's fallback.
+ * picture is the real look and not the software renderer's fallback. The game
+ * builds the whole ring on a loading screen, so ready() means the ring is built.
  *
  * Usage: npm run build && node tools/capture/shots.mjs [seed] [preset]
  *        node tools/capture/shots.mjs 36657 high
- *
- * The preset goes into the page URL as ?quality=, which the game reads to hold
- * that quality for the whole session. The harness waits for the chunk count a
- * full ring at that radius should give, not for a timer.
  */
 
 import { spawn } from 'node:child_process';
@@ -86,9 +83,10 @@ const browser = await puppeteer.launch({
     '--enable-unsafe-swiftshader',
     '--use-gl=angle',
     '--use-angle=swiftshader',
-    '--window-size=1280,720',
+    '--window-size=960,540',
   ],
-  defaultViewport: { width: 1280, height: 720, deviceScaleFactor: 1 },
+  // Small and at ratio 1: the look does not need more, and software frames stay cheap.
+  defaultViewport: { width: 960, height: 540, deviceScaleFactor: 1 },
 });
 
 try {
@@ -104,22 +102,18 @@ try {
     await input.click({ clickCount: 3 });
     await input.type(String(seed));
   }
+  // The game now has a load phase: ready() means the whole ring is built.
+  const fillStart = Date.now();
   await page.click('[data-action="play"]');
   await page.waitForFunction(() => window.__vf && window.__vf.ready(), { timeout: 180000 });
-  console.log(`[shots] url ${await page.evaluate(() => location.search)}`);
-
-  // Wait for the ring by count, with a ceiling. Print what was reached either way.
-  const started = Date.now();
-  let reached = 0;
-  while (Date.now() - started < 600000) {
-    reached = await page.evaluate(() => window.__vf.info().chunks);
-    if (reached >= ring) break;
-    await sleep(1000);
-  }
-  console.log(`[shots] chunks target ${ring} reached ${reached} in ${((Date.now() - started) / 1000).toFixed(0)}s`);
+  const fillSeconds = (Date.now() - fillStart) / 1000;
+  const loaded = await page.evaluate(() => window.__vf.info());
+  console.log(
+    `[shots] ring ${ring} built in ${fillSeconds.toFixed(1)}s | loaded ${loaded.loaded} | visible ${loaded.chunks}`,
+  );
 
   await page.evaluate(() => window.__vf.setTime(9.5));
-  await sleep(1500);
+  await sleep(2000);
   const info = await page.evaluate(() => window.__vf.info());
   console.log(`[shots] spawn ${JSON.stringify(info)}`);
   const grab = async (name) => {

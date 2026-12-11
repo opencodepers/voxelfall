@@ -14,6 +14,8 @@ export interface PerfOverlayData {
   readonly drawCalls: number;
   readonly triangles: number;
   readonly chunks: number;
+  /** Chunk columns generated and meshed around the player. */
+  readonly loaded: number;
   /** Short preset label, for example "High". */
   readonly preset: string;
   /** Recent frame times, oldest first. The graph uses the last 120. */
@@ -63,7 +65,8 @@ export function drawPerfOverlay(
   context.fillText(`${formatMs(data.averageMs)}  1% ${formatMs(data.low1PercentMs)}`, 8, 7);
   context.fillStyle = 'rgba(255, 255, 255, 0.66)';
   context.fillText(
-    `${Math.round(data.drawCalls)} draws  ${formatCount(data.triangles)} tris  ${Math.round(data.chunks)} chunks`,
+    `${Math.round(data.drawCalls)} draws  ${formatCount(data.triangles)} tris  ` +
+      `${Math.round(data.chunks)} vis  ${Math.round(data.loaded)} loaded`,
     8,
     23,
   );
