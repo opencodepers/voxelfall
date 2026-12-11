@@ -82,6 +82,14 @@ export function sampleTerrain(seed: number, worldX: number, worldZ: number): Ter
     height += (BED - height) * strength;
   }
 
+  // Cliff bands: on the hillside the ground steps in 3 to 6 block faces, so a
+  // steep face shows stone instead of a smooth slope of grass hanging on a wall.
+  const cliffWeight = smoothstep(0.15, 0.45, mountain);
+  if (cliffWeight > 0) {
+    const band = 3 + Math.floor(value2(x * 0.01, z * 0.01, seed + 91) * 4);
+    height += (Math.floor(height / band) * band - height) * cliffWeight;
+  }
+
   // Lakes sit in the flat floor only: never on a ridge, and never in the ring
   // around the origin that the village and the spawn are chosen from.
   const lake =
