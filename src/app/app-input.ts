@@ -39,6 +39,8 @@ export abstract class AppInput extends AppPersist {
 
   protected readonly onMouseMove = (event: MouseEvent): void => {
     if (!this.locked || !this.player || this.state.mode !== 'playing' || this.inventoryOpen) return;
+    // A panel holds the camera still, so the mouse cannot turn it.
+    if (this.panelOpen) return;
     const sensitivity = 0.0021 * this.state.settings.sensitivity;
     this.player.yaw -= event.movementX * sensitivity;
     this.player.pitch -= event.movementY * sensitivity;
@@ -47,7 +49,7 @@ export abstract class AppInput extends AppPersist {
 
   protected readonly onMouseDown = (event: MouseEvent): void => {
     if (this.state.mode !== 'playing') return;
-    if (this.inventoryOpen) return;
+    if (this.inventoryOpen || this.panelOpen) return;
     if (!this.locked) {
       if (event.target === this.canvas) this.requestLock();
       return;
@@ -61,7 +63,7 @@ export abstract class AppInput extends AppPersist {
   };
 
   protected readonly onWheel = (event: WheelEvent): void => {
-    if (this.state.mode !== 'playing' || this.inventoryOpen) return;
+    if (this.state.mode !== 'playing' || this.inventoryOpen || this.panelOpen) return;
     event.preventDefault();
     this.cycleSlot(event.deltaY > 0 ? 1 : -1);
   };
@@ -88,10 +90,15 @@ export abstract class AppInput extends AppPersist {
     }
     if (event.code === 'KeyE') {
       event.preventDefault();
-      this.toggleInventory();
+      // Talk to a villager, open a chest, or open the inventory.
+      this.tryInteract();
       return;
     }
     if (event.code === 'Escape') {
+      if (this.panelOpen) {
+        this.closePanel();
+        return;
+      }
       if (this.inventoryOpen) {
         this.closeInventory();
         return;
@@ -105,7 +112,7 @@ export abstract class AppInput extends AppPersist {
       this.openSettings();
       return;
     }
-    if (this.inventoryOpen) return;
+    if (this.inventoryOpen || this.panelOpen) return;
 
     if (event.code === 'Space') {
       if (!event.repeat) {
