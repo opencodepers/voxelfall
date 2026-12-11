@@ -19,6 +19,13 @@ import { itemForBlock } from './items';
 /** Hard cap on live particles. */
 export const MAX_PARTICLES = 120;
 
+/** Where a puff starts: a block corner, world space. */
+export interface ParticleSpot {
+  x: number;
+  y: number;
+  z: number;
+}
+
 interface Particle {
   itemId: ItemId;
   x: number;
@@ -30,10 +37,12 @@ interface Particle {
   life: number;
   maxLife: number;
   spin: number;
+  /** Downward pull per second. Dust falls fast, chimney smoke barely at all. */
+  gravity: number;
 }
 
 function emptyParticle(): Particle {
-  return { itemId: '', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 1, spin: 0 };
+  return { itemId: '', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 1, spin: 0, gravity: 14 };
 }
 
 /** Map an item to one small palette cube. */
@@ -46,6 +55,7 @@ function particleKind(itemId: ItemId): string {
   if (name === 'glowshard' || name === 'glass') return 'particle:crystal';
   if (name === 'stone' || name === 'basalt' || name === 'gravel' || name === 'deeprock' || name === 'mossrock' || name === 'coal' || name === 'ferrite' || name === 'emberore') return 'particle:stone';
   if (name === 'loam') return 'particle:soil';
+  if (name === 'smoke') return 'particle:mist';
   return 'particle:paper';
 }
 
@@ -105,7 +115,30 @@ export class ParticlePool {
       particle.maxLife = 0.45 + Math.random() * 0.35;
       particle.life = particle.maxLife;
       particle.spin = Math.random() * Math.PI * 2;
+      particle.gravity = 14;
     }
+  }
+
+  /**
+   * One thin chimney puff: a slow rise, almost no fall, a long soft life and a
+   * slight sideways drift so a column never looks like a straight pipe.
+   */
+  smoke(spot: ParticleSpot): void {
+    if (this.count >= MAX_PARTICLES) return;
+    const particle = this.items[this.count];
+    if (!particle) return;
+    this.count += 1;
+    particle.itemId = 'smoke';
+    particle.x = spot.x + 0.5 + (Math.random() - 0.5) * 0.3;
+    particle.y = spot.y + Math.random() * 0.4;
+    particle.z = spot.z + 0.5 + (Math.random() - 0.5) * 0.3;
+    particle.vx = (Math.random() - 0.5) * 0.09;
+    particle.vz = (Math.random() - 0.5) * 0.09;
+    particle.vy = 0.42 + Math.random() * 0.12;
+    particle.gravity = 0.18;
+    particle.maxLife = 3.4;
+    particle.life = particle.maxLife;
+    particle.spin = Math.random() * Math.PI * 2;
   }
 
   dust(itemId: ItemId, position: Vec3, count = 4): void {
@@ -129,7 +162,7 @@ export class ParticlePool {
         this.items[this.count] = particle;
         continue;
       }
-      particle.vy -= 14 * step;
+      particle.vy -= particle.gravity * step;
       particle.x += particle.vx * step;
       particle.y += particle.vy * step;
       particle.z += particle.vz * step;
