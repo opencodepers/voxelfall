@@ -16,7 +16,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../..');
 const outDir = join(root, 'shots');
 const port = 4185;
-const seed = process.argv[2] ?? '36657';
+const seedArg = process.argv[2] ?? '36657';
+/** The generator takes a number; the seed field takes the text. */
+const seed = Number(seedArg);
 const preset = process.argv[3] ?? 'high';
 const libs = process.env.VF_CHROME_LIBS ?? '/tmp/chrome-libs';
 const HALF = 3;
@@ -32,7 +34,7 @@ const puppeteer = (await import('puppeteer')).default;
 mkdirSync(outDir, { recursive: true });
 
 // Read the layout from the same generator the game uses, never by hand.
-const { world, sample } = await openWorld(seed);
+const { world, sample, spawn: spawnPoint } = await openWorld(seed);
 const query = { sample: (x, z) => sample(x, z) };
 const site = world.spawnVillageSite(seed, query);
 if (!site) throw new Error('no spawn village for this seed');
@@ -44,8 +46,6 @@ let base = plazaY;
 for (let dz = -4; dz <= 4; dz += 1) {
   for (let dx = -4; dx <= 4; dx += 1) base = Math.max(base, sample(houseX + dx, houseZ + dz).height);
 }
-const bedX = houseX - 2;
-const bedZ = houseZ - plan.facing * 2;
 const doorZ = houseZ + plan.facing * HALF;
 console.log(`[village] site ${site.x},${site.z} | house ${houseX},${houseZ} base ${base} facing ${plan.facing}`);
 
@@ -104,7 +104,7 @@ try {
   const input = await page.$('[data-seed]');
   if (input) {
     await input.click({ clickCount: 3 });
-    await input.type(String(seed));
+    await input.type(seedArg);
   }
   await page.click('[data-action="play"]');
   await page.waitForFunction(() => window.__vf && window.__vf.ready(), { timeout: 300000 });
@@ -112,26 +112,60 @@ try {
   await sleep(2000);
 
   const stand = async (feet, aim) => {
+    await page.evaluate((p) => window.__vf.settle(Math.floor(p.x), Math.floor(p.z), 2), feet);
     await page.evaluate((p) => window.__vf.teleport(p.x, p.y, p.z), feet);
     await page.evaluate((a) => window.__vf.look(a.yaw, a.pitch), aim);
-    await sleep(3000);
+    await sleep(5000);
+    const info = await page.evaluate(() => window.__vf.info());
+    console.log(
+      `[village] camera ${info.x.toFixed(1)},${info.y.toFixed(1)},${info.z.toFixed(1)}` +
+        ` feet ${JSON.stringify(await page.evaluate((p) => window.__vf.blockAt(Math.floor(p.x), Math.floor(p.y) - 1, Math.floor(p.z)), feet))}`,
+    );
   };
   const grab = async (name) => {
     await page.screenshot({ path: join(outDir, `${name}.png`) });
     console.log(`[village] ${name}.png`);
   };
 
-  // Outside: stand on the meadow south of the plaza, looking at the houses.
-  const outX = site.x;
-  const outZ = site.z + 16;
-  const outGround = await page.evaluate((p) => window.__vf.surface(p.x, p.z), { x: outX, z: outZ });
-  const outsideEye = { x: outX + 0.5, y: outGround + 1, z: outZ + 0.5 };
+  // Outside: stand on dry ground with a clear line to the plaza and room
+  // around the camera, so the frame shows the houses, not one wall.
+  const houses = world.VILLAGE_HOUSES.map((p) => ({ x: site.x + p.dx, z: site.z + p.dz }));
+  const segmentDistance = (ax, az, bx, bz, px, pz) => {
+    const dx = bx - ax;
+    const dz = bz - az;
+    const length = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / length));
+    return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+  };
+  let outsideEye = null;
+  let bestScore = -Infinity;
+  for (const back of [18, 20, 16]) {
+    for (let degrees = 0; degrees < 360; degrees += 15) {
+      const angle = (degrees * Math.PI) / 180;
+      const x = Math.round(site.x + Math.cos(angle) * back);
+      const z = Math.round(site.z + Math.sin(angle) * back);
+      const clearance = Math.min(...houses.map((h) => Math.hypot(h.x - x, h.z - z)));
+      if (clearance < 9) continue;
+      const sight = Math.min(...houses.map((h) => segmentDistance(x, z, site.x, site.z, h.x, h.z)));
+      if (sight < 4) continue;
+      const ground = await page.evaluate((p) => window.__vf.surface(p.x, p.z), { x, z });
+      if (ground <= 27) continue;
+      const head = await page.evaluate((p) => window.__vf.blockAt(p.x, p.y + 1, p.z), { x, y: ground, z });
+      if (head !== null) continue;
+      const score = sight + clearance * 0.2 - Math.abs(back - 18);
+      if (score > bestScore) {
+        bestScore = score;
+        outsideEye = { x: x + 0.5, y: ground + 1, z: z + 0.5 };
+      }
+    }
+  }
+  if (!outsideEye) throw new Error('no dry stand point near the village');
   await stand(outsideEye, lookAt(outsideEye, { x: site.x + 0.5, y: plazaY + 2, z: site.z + 0.5 }));
   await grab('village-outside');
 
   // Inside: on the plank floor, facing the back wall with the bed and chest.
-  const roomEye = { x: houseX + 0.5, y: base + 1, z: houseZ + plan.facing * 2 + 0.5 };
-  await stand(roomEye, lookAt(roomEye, { x: bedX + 0.5, y: base + 1.3, z: bedZ + 0.5 }));
+  const roomEye = { x: houseX + 0.5, y: base + 1, z: houseZ + plan.facing * 2.4 };
+  await stand(roomEye, lookAt(roomEye, { x: houseX + 0.5, y: base + 1.2, z: houseZ - plan.facing * 3 }));
   await grab('village-inside');
 
   // Door: in the threshold, looking down the path to the plaza.
