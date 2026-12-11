@@ -116,6 +116,12 @@ export abstract class AppCore {
   protected placeQueued = false;
   protected locked = false;
   protected inventoryOpen = false;
+  /** True while a villager or chest panel is open: no look, no walk. */
+  protected panelOpen = false;
+  /** Trades done per villager, in villager order. */
+  protected trades: number[] = [0, 0, 0];
+  /** True once the house chest gift is taken. */
+  protected chestOpened = false;
   protected settingsFromPlay = false;
   protected settingsStatsStop: (() => void) | null = null;
   protected inputMode: InputMode = 'keyboard';
@@ -159,6 +165,14 @@ export abstract class AppCore {
   protected abstract openSettings(): void;
   protected abstract toggleInventory(): void;
   protected abstract closeInventory(): void;
+  /** E: talk to a villager, open a chest, or open the inventory. */
+  protected tryInteract(): void {
+    this.toggleInventory();
+  }
+  /** Close the villager or chest panel. */
+  protected closePanel(): void {
+    this.panelOpen = false;
+  }
   protected abstract selectSlot(slot: number): void;
   protected abstract cycleSlot(direction: number): void;
   protected abstract requestLock(): void;
