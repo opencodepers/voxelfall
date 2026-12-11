@@ -14,7 +14,15 @@ import { dropLooseBlocks } from './structure-support';
 import { siteCoversPoint, writeStructures, type StructureTerrainQuery } from './structures';
 import type { Biome } from './terrain-types';
 
-function topBlock(biome: Biome, height: number, seed: number, x: number, z: number): number {
+/**
+ * Surface block for a column. Ground at the waterline gets sand; a steep bank
+ * at the waterline gets gravel and stone, because sand would hang off it.
+ */
+function topBlock(biome: Biome, height: number, seed: number, x: number, z: number, slope: number): number {
+  if (height <= SEA_LEVEL + 2 && biome !== 'mountain' && biome !== 'peak') {
+    if (slope >= 3) return hash2(x, z, seed + 213) > 0.5 ? BlockIds.gravel : BlockIds.stone;
+    return BlockIds.dune;
+  }
   switch (biome) {
     case 'ocean':
       return height > SEA_LEVEL - 7 ? BlockIds.dune : hash2(x, z, seed + 211) > 0.5 ? BlockIds.gravel : BlockIds.stone;
@@ -52,12 +60,15 @@ export function generateChunk(seed: number, cx: number, cy: number, cz: number):
   const chunk = createChunkData(cx, cy, cz);
 
   for (let localZ = 0; localZ < CHUNK_SIZE; localZ += 1) {
+    let previousHeight = -1;
     for (let localX = 0; localX < CHUNK_SIZE; localX += 1) {
       const worldX = cx * CHUNK_SIZE + localX;
       const worldZ = cz * CHUNK_SIZE + localZ;
       const sample = sampleTerrain(seed, worldX, worldZ);
       const height = sample.height;
-      const top = topBlock(sample.biome, height, seed, worldX, worldZ);
+      const slope = previousHeight < 0 ? 0 : Math.abs(height - previousHeight);
+      previousHeight = height;
+      const top = topBlock(sample.biome, height, seed, worldX, worldZ, slope);
       const sub = subBlock(sample.biome);
       const ravine = isRavine(seed, worldX, worldZ) && height > SEA_LEVEL + 2;
 
