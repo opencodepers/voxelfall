@@ -20,10 +20,15 @@ export abstract class FrameLoop extends FrameHud {
     this.lastFrame = now;
     this.elapsed += dt;
 
+    // Read the radius from the current preset every frame, so no caller can
+    // leave it stale. The manager streams the ring that differs.
+    this.syncStreamRadius();
+
     if (this.qualityLock) {
       // A capture holds one preset: no stepping, so the picture is the same
-      // from the first frame to the last. Wait for the player, because the
-      // render distance can only be set once the chunk manager is streaming.
+      // from the first frame to the last.
+      // Wait for the player: the render distance can only be set once the
+      // chunk manager is streaming a playable world.
       if (!this.qualityLockApplied && this.player) {
         this.qualityLockApplied = true;
         this.applyAutoQuality(this.qualityLock);
