@@ -97,15 +97,15 @@ export async function captureLifeFrames(page, ctx) {
 
   // The built record must exist before the search can see the ember block.
   let fire = null;
-  for (let attempt = 0; attempt < 20 && !fire; attempt += 1) {
+  for (let attempt = 0; attempt < 90 && !fire; attempt += 1) {
     const embers = await page.evaluate(
       (s) => window.__vf.findBlocks(['emberore'], s.x, s.z, 12),
       site,
     );
     fire = embers[0] ?? null;
     if (!fire) {
-      console.log(`[village] ember search ${attempt + 1}/20 found nothing`);
-      await sleep(500);
+      console.log(`[village] ember search ${attempt + 1}/90 found nothing`);
+      await sleep(1000);
     }
   }
   if (!fire) {
