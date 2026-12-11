@@ -1,0 +1,111 @@
+/* The villager and chest panel: one card, the give and get rows, two buttons. */
+
+.vf-offer {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--vf-scrim);
+  z-index: 30;
+  font-family: var(--vf-font-text);
+  color: var(--vf-color-snow);
+}
+
+.vf-offer__card {
+  width: min(420px, 88vw);
+  padding: var(--vf-space-4);
+  border: 1px solid var(--vf-color-line);
+  border-radius: var(--vf-radius);
+  background: var(--vf-panel-bg);
+  box-shadow: var(--vf-shadow-panel);
+  display: grid;
+  gap: var(--vf-space-3);
+}
+
+.vf-offer__head {
+  font-family: var(--vf-font-display);
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--vf-color-accent-light);
+}
+
+.vf-offer__line {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.vf-offer__row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--vf-space-3);
+}
+
+.vf-offer__side {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: var(--vf-space-2);
+  min-width: 96px;
+  border: 1px solid var(--vf-color-line);
+  border-radius: var(--vf-radius);
+  background: color-mix(in srgb, var(--vf-color-void) 55%, transparent);
+}
+
+.vf-offer__side img {
+  width: 40px;
+  height: 40px;
+  image-rendering: pixelated;
+}
+
+.vf-offer__count {
+  font-size: 13px;
+  color: var(--vf-color-accent-light);
+}
+
+.vf-offer__label {
+  font-size: 12px;
+  color: var(--vf-color-text-dim);
+  text-align: center;
+}
+
+.vf-offer__arrow {
+  font-size: 20px;
+  color: var(--vf-color-accent);
+}
+
+.vf-offer__message {
+  margin: 0;
+  min-height: 20px;
+  font-size: 13px;
+  color: var(--vf-color-text-dim);
+}
+
+.vf-offer__buttons {
+  display: flex;
+  gap: var(--vf-space-2);
+  justify-content: flex-end;
+}
+
+.vf-offer__buttons button {
+  font-family: var(--vf-font-display);
+  font-size: 13px;
+  padding: var(--vf-space-2) var(--vf-space-3);
+  border: 1px solid var(--vf-color-line);
+  border-radius: var(--vf-radius);
+  background: color-mix(in srgb, var(--vf-color-void) 60%, transparent);
+  color: var(--vf-color-snow);
+  cursor: pointer;
+}
+
+.vf-offer__yes {
+  border-color: var(--vf-color-accent) !important;
+  color: var(--vf-color-accent-light) !important;
+}
+
+.vf-offer__buttons button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
