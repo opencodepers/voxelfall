@@ -73,14 +73,16 @@ export abstract class FrameHud extends AppShell {
   }
 
   /**
-   * Keeps the streaming radius at the locked preset's distance. The manager can
-   * be replaced when a world starts, so this is checked again on every HUD tick
-   * rather than once at the first frame.
+   * Holds the streaming radius at the current preset's distance. The frame loop
+   * calls this every frame, so no caller can leave the radius stale: the
+   * manager streams the ring that differs and drops the rest.
    */
-  private ensureStreamRadius(): void {
-    if (!this.qualityLock || !this.manager) return;
-    const wanted = qualityConfig(this.qualityLock).viewDistance;
-    if (this.manager.radius !== wanted) setStreamRadius(this.manager, wanted);
+  protected syncStreamRadius(): void {
+    const manager = this.manager;
+    if (!manager) return;
+    const preset = this.qualityLock ?? this.autoQuality.preset();
+    const wanted = qualityConfig(preset).viewDistance;
+    if (manager.radius !== wanted) setStreamRadius(manager, wanted);
   }
 
   private updatePerfOverlay(): void {
@@ -101,7 +103,6 @@ export abstract class FrameHud extends AppShell {
 
   protected updateHud(force = false): void {
     if (!this.hud || !this.player) return;
-    this.ensureStreamRadius();
     const info = this.renderer.info;
     this.state.stats = {
       fps: info.fps,
