@@ -5,6 +5,7 @@
 import { audio, type AmbientScene } from '../audio/audio';
 import { biomeAt } from '../world/worldgen';
 import { blockForItem } from '../game/items';
+import { applyWeatherPass } from '../render/weather-pass';
 import { DAY_LENGTH_SECONDS } from './app-core';
 import { FrameHud } from './frame-hud';
 import { updateLife } from './frame-life';
@@ -200,6 +201,9 @@ export abstract class FrameLoop extends FrameHud {
       void this.saveNow();
     }
 
+    // Weather first: the pass sets the wind, wet and gloom uniforms on the
+    // live materials, then the frame is drawn with them.
+    applyWeatherPass(this.renderer);
     this.renderer.renderFrame({
       dt,
       elapsed: this.elapsed,

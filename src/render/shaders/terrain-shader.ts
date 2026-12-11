@@ -145,6 +145,7 @@ export const TERRAIN_FRAGMENT_SHADER = /* glsl */ `
   uniform float uPackStyle;
   uniform float uEmissive;
   uniform float uTime;
+  uniform float uWet;
 
   uniform sampler2D uShadow0;
   uniform sampler2D uShadow1;
@@ -297,6 +298,12 @@ ${BIOME_FOLIAGE_GLSL}
     float torch = clamp(vBlock, 0.0, 1.0);
     float glow = max(0.0, vLight - 1.0);
     float ao = mix(0.58, 1.0, vAo);
+
+    // Wet ground: the top face darkens and cools while it rains. One uniform
+    // and one multiply, so no block needs its own mesh.
+    float upFace = smoothstep(0.55, 0.95, normal.y);
+    albedo *= mix(1.0, 0.8, uWet * upFace);
+    albedo = mix(albedo, albedo * vec3(0.88, 0.94, 1.05), uWet * upFace);
 
     float shadow = 1.0;
     if (uShadowStrength > 0.001 && uShadowCascadeCount > 0.5) {
