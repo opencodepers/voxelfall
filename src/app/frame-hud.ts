@@ -5,15 +5,30 @@
  */
 
 import type { CameraFrame, QualityPreset } from '../contracts';
-import { qualityConfig } from '../render/quality';
+import { QUALITY_PRESETS, qualityConfig } from '../render/quality';
 import { drawPerfOverlay, perfOverlaySize, type PerfOverlayData } from '../ui/perf-overlay';
+import { setStreamRadius } from '../world/stream-radius';
 import { AutoQuality } from './auto-quality';
 import { START_TIME_OF_DAY } from './app-core';
 import { AppShell } from './app-shell';
 
+/**
+ * ?quality=high holds that preset for the whole session and switches the
+ * adaptive stepper off, so a capture shows the look at one fixed quality.
+ */
+function qualityLockFromUrl(): QualityPreset | null {
+  const name = new URLSearchParams(window.location.search).get('quality');
+  if (!name) return null;
+  return name in QUALITY_PRESETS ? (name as QualityPreset) : null;
+}
+
 export abstract class FrameHud extends AppShell {
   /** Adaptive quality: one step up or down at a time, never faster than 2 s. */
   protected readonly autoQuality = new AutoQuality(this.renderer.quality);
+  /** Fixed preset from ?quality=, or null to let the stepper decide. */
+  protected readonly qualityLock = qualityLockFromUrl();
+  /** True once the fixed preset has been applied. */
+  protected qualityLockApplied = false;
   /** F3 readout, off by default and only shown in a debug build. */
   protected debugOverlay = false;
   private overlayCanvas: HTMLCanvasElement | null = null;
@@ -51,9 +66,21 @@ export abstract class FrameHud extends AppShell {
     this.state.settings.renderDistance = config.viewDistance;
     this.state.settings.ssao = config.ssao;
     this.renderer.setSSAO(config.ssao);
-    this.manager?.setRenderDistance(config.viewDistance);
+    // The radius must reach the fog, or the world ends in visible air.
+    if (this.manager) setStreamRadius(this.manager, config.viewDistance);
     this.hud?.showNotice(`Quality: ${config.label}`);
     this.persistSettings();
+  }
+
+  /**
+   * Keeps the streaming radius at the locked preset's distance. The manager can
+   * be replaced when a world starts, so this is checked again on every HUD tick
+   * rather than once at the first frame.
+   */
+  private ensureStreamRadius(): void {
+    if (!this.qualityLock || !this.manager) return;
+    const wanted = qualityConfig(this.qualityLock).viewDistance;
+    if (this.manager.radius !== wanted) setStreamRadius(this.manager, wanted);
   }
 
   private updatePerfOverlay(): void {
@@ -74,6 +101,7 @@ export abstract class FrameHud extends AppShell {
 
   protected updateHud(force = false): void {
     if (!this.hud || !this.player) return;
+    this.ensureStreamRadius();
     const info = this.renderer.info;
     this.state.stats = {
       fps: info.fps,
