@@ -1,7 +1,8 @@
 /**
- * Village frames: the houses from the path, a room with the bed and chest, and
- * the doorway. The camera stands by rule: 16 blocks back from the plaza for the
- * outside, on the floor for the room, in the threshold for the door.
+ * Village frames: the houses from the path in daylight, a room at night with
+ * the bed and the warm lights, the doorway, and one house from the plaza at
+ * night. The camera stands by rule: far enough back for all plots to frame, on
+ * the floor for the room, in the threshold for the door, on the plaza at night.
  *
  * Usage: npm run build && node tools/capture/village.mjs [seed] [preset]
  */
@@ -167,18 +168,34 @@ try {
   await stand(outsideEye, lookAt(outsideEye, { x: site.x + 0.5, y: plazaY + 7, z: site.z + 0.5 }));
   const smoke = await page.evaluate(() => (window.__vfParticles ? window.__vfParticles.count() : -1));
   console.log(`[village] live particles ${smoke}`);
+  // Let the chimney plume build before the frame: the pool fills over a few
+  // seconds, and the wide shot is the test that smoke reads.
+  for (let wait = 0; wait < 40; wait += 1) {
+    const alive = await page.evaluate(() => (window.__vfParticles ? window.__vfParticles.count() : 0));
+    if (alive >= 42) break;
+    await sleep(500);
+  }
+  console.log(`[village] plume ${await page.evaluate(() => (window.__vfParticles ? window.__vfParticles.count() : -1))}`);
   await grab('village-outside');
 
-  // Inside: in the middle of the room, facing the bed corner so the pillow,
-  // the blanket and the rug all sit in one frame.
+  // Inside at night: in the room, facing the bed corner, so the pillow, the
+  // blanket, the rug, the sandstone ceiling and the warm lights all show.
+  await page.evaluate(() => window.__vf.setTime(20));
   const roomEye = { x: houseX + ext.maxX - 1.4, y: base + 1, z: houseZ + front - plan.facing * 1.2 };
-  await stand(roomEye, lookAt(roomEye, { x: houseX + ext.minX + 1.2, y: base + 1.1, z: houseZ - front + plan.facing * 1.5 }));
+  await stand(roomEye, lookAt(roomEye, { x: houseX + ext.minX + 1.2, y: base + 1.4, z: houseZ - front + plan.facing * 1.5 }));
   await grab('village-inside');
 
-  // Door: in the threshold, looking down the path to the plaza.
+  // Door: in the threshold at dusk, looking down the path to the plaza.
+  await page.evaluate(() => window.__vf.setTime(19.5));
   const doorEye = { x: houseX + 0.5, y: base + 1, z: doorZ + plan.facing * 0.05 };
   await stand(doorEye, lookAt(doorEye, { x: houseX + 0.5, y: base + 2, z: doorZ + plan.facing * 20 }));
   await grab('village-door');
+
+  // One house from the plaza at night: lit panes, gate torches and chimney smoke.
+  await page.evaluate(() => window.__vf.setTime(21));
+  const nightEye = { x: site.x - 3, y: plazaY + 1, z: site.z - 3 };
+  await stand(nightEye, lookAt(nightEye, { x: houseX + 0.5, y: base + 4, z: houseZ }));
+  await grab('village-night');
 } finally {
   await browser.close();
   server.kill('SIGTERM');
