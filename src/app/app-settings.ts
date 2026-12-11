@@ -62,6 +62,7 @@ export abstract class AppSettings extends AppInventory {
       sensitivity: this.state.settings.sensitivity,
       fov: this.state.settings.fov,
       renderDistance: this.state.settings.renderDistance,
+      touchControls: this.touchPreference() ?? false,
       masterVolume: this.state.settings.masterVolume ?? 0.8,
       musicVolume: this.state.settings.musicVolume ?? 0.55,
       sfxVolume: this.state.settings.sfxVolume ?? 0.85,
@@ -131,6 +132,14 @@ export abstract class AppSettings extends AppInventory {
         this.manager?.setRenderDistance(value);
         this.persistSettings();
       },
+      onTouch: (enabled: boolean) => {
+        this.setTouchPreference(enabled);
+        this.inputMode = enabled ? 'touch' : 'keyboard';
+        this.state.settings.inputMode = this.inputMode;
+        if (enabled && !this.touch) this.createTouchControls();
+        else this.syncTouchVisible();
+        this.persistSettings();
+      },
       onVolumes: (master: number, music: number, sfx: number) => {
         this.state.settings.masterVolume = master;
         this.state.settings.musicVolume = music;
@@ -159,14 +168,19 @@ export abstract class AppSettings extends AppInventory {
       },
       onQuit: this.settingsFromPlay
         ? () => {
+            this.settingsStatsStop?.();
+            this.settingsStatsStop = null;
             void this.saveNow();
             this.returnToMenu();
           }
         : undefined,
       onClose: () => {
+        this.settingsStatsStop?.();
+        this.settingsStatsStop = null;
         this.clearOverlay();
         if (this.settingsFromPlay) {
           this.setMode('playing');
+          this.syncTouchVisible();
           this.requestLock();
         } else {
           this.setMode('menu');
@@ -175,5 +189,9 @@ export abstract class AppSettings extends AppInventory {
     });
     this.overlay = panel;
     this.uiRoot.append(panel.element);
+    const statsTimer = window.setInterval(() => {
+      panel?.setStats(this.state.stats.frameMs, this.manager?.stats.rendered ?? 0, this.state.stats.chunksVisible);
+    }, 500);
+    this.settingsStatsStop = () => window.clearInterval(statsTimer);
   }
 }
