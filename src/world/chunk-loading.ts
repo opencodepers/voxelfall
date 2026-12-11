@@ -20,6 +20,7 @@ export interface RingProfile {
   ringsStarted: number;
   ringsFinished: number;
   ringsAbandoned: number;
+  tickWaitMs: number;
 }
 
 /** What the loader needs from the chunk streamer. */
@@ -85,6 +86,6 @@ function report(source: RingSource, elapsed: number): void {
   }
   console.log(
     `[boot] ring ticks | ${visibility} | frame mean ${profile.frameMeanMs.toFixed(0)} ms | ` +
-      `worst ${profile.frameWorstMs.toFixed(0)} ms`,
+      `worst ${profile.frameWorstMs.toFixed(0)} ms | main thread away ${profile.tickWaitMs.toFixed(0)} ms`,
   );
 }

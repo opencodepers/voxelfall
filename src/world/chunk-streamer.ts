@@ -66,6 +66,8 @@ export class ChunkStreamer {
   private ringsStarted = 0;
   private ringsFinished = 0;
   private ringsAbandoned = 0;
+  /** Time the main thread withheld each load tick, summed over the ring. */
+  private tickWait = 0;
   private tickResolve: (() => void) | null = null;
   /** A message-channel port, used as a tick that background tabs do not clamp. */
   private readonly tickPort: MessageChannel | null =
@@ -175,6 +177,7 @@ export class ChunkStreamer {
     this.busyMesh = 0;
     this.busyUpload = 0;
     this.dispatchWait = 0;
+    this.tickWait = 0;
     this.frameMean = 0;
     this.frameWorst = 0;
     if (this.tickPort) {
@@ -244,7 +247,9 @@ export class ChunkStreamer {
       );
       // A message-channel tick, not setTimeout: a background tab clamps timers
       // to about one per second, which is what stalled the ring on a reload.
+      const askedAt = performance.now();
       await this.tick();
+      this.tickWait += performance.now() - askedAt;
     }
     sampling = false;
     this.frameMean = sampled > 0 ? sum / sampled : 0;
@@ -326,6 +331,7 @@ export class ChunkStreamer {
       ringsStarted: this.ringsStarted,
       ringsFinished: this.ringsFinished,
       ringsAbandoned: this.ringsAbandoned,
+      tickWaitMs: this.tickWait,
     };
   }
 

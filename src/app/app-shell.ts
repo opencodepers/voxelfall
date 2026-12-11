@@ -94,9 +94,15 @@ export abstract class AppShell extends AppLifecycle {
         }
       }, 60000);
       try {
+        // The loading page updates at most ten times a second: a DOM write per
+        // column would pull the main thread off the ring for no reason.
+        let lastUi = 0;
         await manager.ensureReady(target.x, target.z, 2, (progress, ready, total) => {
           lastReady = ready;
           lastTotal = total;
+          const now = performance.now();
+          if (now - lastUi < 100) return;
+          lastUi = now;
           const percent = 0.08 + progress * 0.84;
           this.loadingView?.update(percent, 'Raising the valley', `${ready} of ${total} columns`);
         });

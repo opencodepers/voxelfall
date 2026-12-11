@@ -5,15 +5,23 @@
 import { audio, type AmbientScene } from '../audio/audio';
 import { biomeAt } from '../world/worldgen';
 import { blockForItem } from '../game/items';
-import { applyWeatherPass } from '../render/weather-pass';
 import { DAY_LENGTH_SECONDS } from './app-core';
+import { applyWeatherPass } from '../render/weather-pass';
 import { FrameHud } from './frame-hud';
-import { updateLife } from './frame-life';
+import { fireSpot, updateLife } from './frame-life';
 
 export abstract class FrameLoop extends FrameHud {
   private wasGrounded = true;
   protected readonly stepFrame = (now: number): void => {
     if (this.disposed) return;
+
+    // While a ring builds, the loader owns the main thread: no 3D draw, no life
+    // update, no uploads and no debug draw. Only the DOM loading page paints.
+    if (this.state.mode === 'loading') {
+      this.lastFrame = now;
+      this.frameHandle = requestAnimationFrame(this.stepFrame);
+      return;
+    }
 
     const dt = Math.min(0.1, Math.max(0.0001, (now - this.lastFrame) / 1000));
     this.lastFrame = now;
@@ -60,7 +68,8 @@ export abstract class FrameLoop extends FrameHud {
       return;
     }
 
-    const active = this.state.mode === 'playing' && !this.inventoryOpen;
+    // A panel freezes the walk, the clock and the mining, like the inventory.
+    const active = this.state.mode === 'playing' && !this.inventoryOpen && !this.panelOpen;
     audio.beginFrame();
     const keyboard = active && this.locked;
     const pad = this.gamepad.update();
@@ -181,6 +190,8 @@ export abstract class FrameLoop extends FrameHud {
       this.syncHotbar();
       this.hud?.showNotice(`Picked up ${picked} item${picked === 1 ? '' : 's'}`);
     }
+    // The flame plume follows the same ember block the life frame found.
+    this.renderer.setFlamePlume(fireSpot());
     this.renderer.setEntities(this.drops.getRenderStates());
 
     this.biomeTimer += dt;
