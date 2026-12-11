@@ -34,10 +34,6 @@ import { aoBits, lightBits, sameCell, type MaskCell } from './mesh-types';
 import { biomeAt } from './worldgen';
 
 // ---------------------------------------------------------------------------
-// Sampling across chunk borders
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
 // Mesh construction
 // ---------------------------------------------------------------------------
 
@@ -173,7 +169,7 @@ export function meshChunk(
         if (!definition || definition.shape !== 'cross') continue;
         const texture = definition.textures.up;
         const worldX = chunk.cx * CHUNK_SIZE + x;
-        const worldY = chunk.cy * CHUNK_HEIGHT + y;
+        const worldY = chunk.cy * CHUNK_SIZE + y;
         const worldZ = chunk.cz * CHUNK_SIZE + z;
         const layer = variantTileIndex(texture, hashBlock(worldX, worldY, worldZ, 17));
         const maskType = maskKind(texture);
