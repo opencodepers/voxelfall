@@ -162,7 +162,7 @@ export function buildHouse(chunk: ChunkData, x: number, base: number, z: number,
   const back = z - facing * 2;
   put(chunk, x - 2, base + 1, back, BlockIds.bed);
   put(chunk, x + 2, base + 1, back, BlockIds.chest);
-  put(chunk, x - 2, base + 1, z + facing * 2, BlockIds.torch);
+  put(chunk, x - 2, base + 1, z - facing, BlockIds.torch);
 
   // Gable roof along X: each layer is narrower in Z and rests on the one below.
   const roofBase = base + HOUSE_WALL_HEIGHT + 1;

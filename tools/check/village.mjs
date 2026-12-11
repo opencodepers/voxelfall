@@ -137,7 +137,7 @@ for (const seed of SEEDS) {
     const back = hz - plan.facing * 2;
     const bed = get(hx - 2, base + 1, back);
     const chest = get(hx + 2, base + 1, back);
-    const torch = get(hx - 2, base + 1, hz + plan.facing * 2);
+    const torch = get(hx - 2, base + 1, hz - plan.facing);
     if (bed !== BlockIds.bed) fail(seed, `house ${hx},${hz} has no bed (${bed})`);
     if (chest !== BlockIds.chest) fail(seed, `house ${hx},${hz} has no chest (${chest})`);
     if (torch !== BlockIds.torch) fail(seed, `house ${hx},${hz} has no torch (${torch})`);
