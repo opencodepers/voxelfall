@@ -32,7 +32,7 @@ export abstract class AppTrade extends AppInventory {
   private boardLabel: THREE.Mesh | null = null;
 
   /** E: talk, open the chest, or fall back to the inventory. */
-  protected tryInteract(): void {
+  protected override tryInteract(): void {
     if (this.panelOpen) {
       this.closePanel();
       return;
@@ -171,7 +171,7 @@ export abstract class AppTrade extends AppInventory {
     this.uiRoot.append(this.offerPanel.element);
   }
 
-  protected closePanel(): void {
+  protected override closePanel(): void {
     this.offerPanel?.dispose();
     this.offerPanel = null;
     this.panelVillager = -1;
