@@ -107,6 +107,12 @@ export interface DebugApi {
   preset(name: string): string;
   surface(x: number, z: number): number;
   settle(x: number, z: number, radius?: number): Promise<boolean>;
+  /** Resolve when the built record of the chunk that holds x,z exists. */
+  waitBuilt(
+    x: number,
+    z: number,
+    timeoutMs?: number,
+  ): Promise<{ x: number; z: number; loaded: number; ms: number }>;
   findBlocks(
     names: string[],
     centreX: number,
@@ -132,16 +138,12 @@ export interface AppView {
   locked: boolean;
   mining: boolean;
   placeQueued: boolean;
-  readonly keys: Set<string>;
+  timeOfDay: number;
   syncHotbar(): void;
-  toggleInventory(): void;
   openInventory(size: GridSize): void;
   closeInventory(): void;
-  selectSlot(slot: number): void;
   saveNow(): Promise<void>;
   tradeState(): { trades: number[]; chestOpened: boolean; panelOpen: boolean };
-  events: EventBus;
-  currentBiome: Biome;
-  timeOfDay: number;
-  lastPosition: Vec3;
 }
+
+export type { Biome, BlockRegistry, EventBus };
