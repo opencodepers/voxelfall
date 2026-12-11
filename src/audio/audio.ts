@@ -55,6 +55,8 @@ interface ToneOptions {
 }
 
 const MAX_ACTIVE_NODES = 48;
+/** Hard cap on voices started in one frame; call beginFrame() each frame. */
+export const MAX_VOICES_PER_FRAME = 6;
 const SILENCE = 0.0001;
 
 function clamp01(value: number): number {
@@ -81,7 +83,18 @@ export class AudioEngine {
   private lastFootstep = 0;
   private lastMine = 0;
   private volumes: AudioVolumes = { master: 0.8, music: 0.55, sfx: 0.85 };
+  private muted = false;
+  private soundsThisFrame = 0;
+  private windHeight = 0;
+  private lastScene: AmbientScene = 'meadow';
+  private lastNight = false;
+  private lastUnderwater = false;
   private disposed = false;
+
+  /** Reset the per-frame voice budget. The frame loop calls this once a frame. */
+  beginFrame(): void {
+    this.soundsThisFrame = 0;
+  }
 
   get ready(): boolean {
     return this.context !== null && this.context.state === 'running';
@@ -108,7 +121,7 @@ export class AudioEngine {
       this.master = context.createGain();
       this.music = context.createGain();
       this.sfx = context.createGain();
-      this.master.gain.value = this.volumes.master;
+      this.master.gain.value = this.muted ? 0 : this.volumes.master;
       this.music.gain.value = this.volumes.music;
       this.sfx.gain.value = this.volumes.sfx;
       this.music.connect(this.master);
@@ -151,9 +164,29 @@ export class AudioEngine {
     const context = this.context;
     if (!context) return;
     const now = context.currentTime;
-    this.master?.gain.setTargetAtTime(this.volumes.master, now, 0.02);
+    this.master?.gain.setTargetAtTime(this.muted ? 0 : this.volumes.master, now, 0.02);
     this.music?.gain.setTargetAtTime(this.volumes.music, now, 0.02);
     this.sfx?.gain.setTargetAtTime(this.volumes.sfx, now, 0.02);
+  }
+
+  /** Mute everything without losing the volume the player set. */
+  setMuted(muted: boolean): void {
+    this.muted = muted;
+    const context = this.context;
+    if (!context) return;
+    this.master?.gain.setTargetAtTime(muted ? 0 : this.volumes.master, context.currentTime, 0.02);
+  }
+
+  get isMuted(): boolean {
+    return this.muted;
+  }
+
+  /** Wind rises with height above the valley and fades near the ground. */
+  setWindHeight(y: number): void {
+    const factor = clamp01((y - 42) / 26);
+    if (Math.abs(factor - this.windHeight) < 0.02) return;
+    this.windHeight = factor;
+    this.updateAmbientGains(this.lastScene, this.lastNight, this.lastUnderwater);
   }
 
   /**
@@ -253,6 +286,19 @@ export class AudioEngine {
     this.tone({ frequency: 660, duration: 0.045, gain: 0.035, type: 'square', slideTo: 520 });
   }
 
+  /** Soft chime when a crafting result appears. */
+  chime(): void {
+    this.tone({ frequency: 880, duration: 0.12, gain: 0.028, type: 'sine' });
+    this.tone({ frequency: 1320, duration: 0.16, gain: 0.02, type: 'sine', delay: 0.07 });
+  }
+
+  /** Low thud on a hard landing; strength 0..1. */
+  landThud(strength = 0.6): void {
+    const level = clamp01(strength);
+    this.tone({ frequency: 72, duration: 0.16, gain: 0.06 * level, type: 'triangle', slideTo: 42 });
+    this.noiseBurst({ duration: 0.12, gain: 0.05 * level, filter: 'lowpass', frequency: 150 });
+  }
+
   bird(): void {
     if (!this.context || !this.music) return;
     const base = randomBetween(1500, 2600);
@@ -343,6 +389,8 @@ export class AudioEngine {
     const destination = options.destination ?? this.sfx;
     if (!context || !destination || !this.noise) return;
     if (this.active.size >= MAX_ACTIVE_NODES) return;
+    if (this.soundsThisFrame >= MAX_VOICES_PER_FRAME) return;
+    this.soundsThisFrame += 1;
     const now = context.currentTime;
     const source = context.createBufferSource();
     source.buffer = this.noise;
@@ -369,6 +417,8 @@ export class AudioEngine {
     const destination = options.destination ?? this.sfx;
     if (!context || !destination) return;
     if (this.active.size >= MAX_ACTIVE_NODES) return;
+    if (this.soundsThisFrame >= MAX_VOICES_PER_FRAME) return;
+    this.soundsThisFrame += 1;
     const now = context.currentTime + Math.max(0, options.delay ?? 0);
     const oscillator = context.createOscillator();
     oscillator.type = options.type ?? 'sine';
@@ -406,8 +456,10 @@ export class AudioEngine {
 
     const wind = this.createLoopLayer(480, 0.7, 0.04);
     const water = this.createLoopLayer(760, 1.1, 0.03);
+    const hum = this.createLoopLayer(95, 1.6, 0);
     if (wind) this.ambientLayers.push(wind);
     if (water) this.ambientLayers.push(water);
+    if (hum) this.ambientLayers.push(hum);
     this.updateAmbientGains(scene, night, underwater);
 
     if (!night) {
@@ -445,18 +497,25 @@ export class AudioEngine {
 
   private updateAmbientGains(scene: AmbientScene, night: boolean, underwater: boolean): void {
     const context = this.context;
-    if (!context || this.ambientLayers.length < 2) return;
+    this.lastScene = scene;
+    this.lastNight = night;
+    this.lastUnderwater = underwater;
+    if (!context || this.ambientLayers.length < 3) return;
     const now = context.currentTime;
     const wind = this.ambientLayers[0];
     const water = this.ambientLayers[1];
-    if (!wind || !water) return;
+    const hum = this.ambientLayers[2];
+    if (!wind || !water || !hum) return;
     const open = scene === 'meadow' || scene === 'forest' || scene === 'cherry' || scene === 'mountain' || scene === 'peak';
     const wet = scene === 'shore' || scene === 'ocean' || underwater;
-    const windGain = underwater ? 0.012 : open ? (night ? 0.035 : 0.05) : 0.022;
+    // Height lifts the wind bed; near the ground it almost goes away.
+    const lift = 0.35 + this.windHeight * 1.9;
+    const windGain = underwater ? 0.012 : open ? (night ? 0.035 : 0.05) * lift : 0.022;
     const waterGain = underwater ? 0.09 : wet ? 0.055 : scene === 'cave' ? 0.008 : 0.012;
     wind.gain.gain.setTargetAtTime(windGain, now, 0.7);
     water.gain.gain.setTargetAtTime(waterGain, now, 0.7);
-    wind.filter.frequency.setTargetAtTime(underwater ? 260 : open ? 520 : 380, now, 0.7);
+    hum.gain.gain.setTargetAtTime(underwater ? 0.07 : 0, now, 0.45);
+    wind.filter.frequency.setTargetAtTime(underwater ? 260 : open ? 520 + this.windHeight * 260 : 380, now, 0.7);
     water.filter.frequency.setTargetAtTime(underwater ? 420 : wet ? 900 : 620, now, 0.7);
   }
 
