@@ -12,5 +12,10 @@ export { BlockIds } from '../../src/world/blocks';
 export { spawnVillageSite } from '../../src/world/structures';
 export { VILLAGE_HOUSES } from '../../src/world/structures-plans';
 export { ridgeHeight } from '../../src/world/structures-house';
-export { CHIMNEY_BLOCK, findChimneyTops } from '../../src/game/chimney-smoke';
+export {
+  CHIMNEY_BLOCK,
+  SMOKE_PER_PUFF,
+  SMOKE_SIZE,
+  findChimneyTops,
+} from '../../src/game/chimney-smoke';
 export type { StructureSite } from '../../src/world/structures';

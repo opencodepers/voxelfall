@@ -15,6 +15,7 @@ import {
   type Vec3,
 } from '../contracts';
 import { itemForBlock } from './items';
+import { SMOKE_RISE, SMOKE_WIND } from './chimney-smoke';
 
 /** Hard cap on live particles. */
 export const MAX_PARTICLES = 120;
@@ -55,7 +56,8 @@ function particleKind(itemId: ItemId): string {
   if (name === 'glowshard' || name === 'glass') return 'particle:crystal';
   if (name === 'stone' || name === 'basalt' || name === 'gravel' || name === 'deeprock' || name === 'mossrock' || name === 'coal' || name === 'ferrite' || name === 'emberore') return 'particle:stone';
   if (name === 'loam') return 'particle:soil';
-  if (name === 'smoke') return 'particle:mist';
+  if (name === 'smoke') return 'particle:fog';
+  if (name === 'glow') return 'particle:sunGold';
   return 'particle:paper';
 }
 
@@ -120,8 +122,8 @@ export class ParticlePool {
   }
 
   /**
-   * One thin chimney puff: a slow rise, almost no fall, a long soft life and a
-   * slight sideways drift so a column never looks like a straight pipe.
+   * One chimney puff: a slow rise, almost no fall, a long soft life and a
+   * sideways lean from the wind, so a column never looks like a straight pipe.
    */
   smoke(spot: ParticleSpot): void {
     if (this.count >= MAX_PARTICLES) return;
@@ -129,14 +131,36 @@ export class ParticlePool {
     if (!particle) return;
     this.count += 1;
     particle.itemId = 'smoke';
-    particle.x = spot.x + 0.5 + (Math.random() - 0.5) * 0.3;
-    particle.y = spot.y + Math.random() * 0.4;
-    particle.z = spot.z + 0.5 + (Math.random() - 0.5) * 0.3;
-    particle.vx = (Math.random() - 0.5) * 0.09;
-    particle.vz = (Math.random() - 0.5) * 0.09;
-    particle.vy = 0.42 + Math.random() * 0.12;
-    particle.gravity = 0.18;
-    particle.maxLife = 3.4;
+    particle.x = spot.x + 0.5 + (Math.random() - 0.5) * 0.35;
+    particle.y = spot.y + Math.random() * 0.3;
+    particle.z = spot.z + 0.5 + (Math.random() - 0.5) * 0.35;
+    particle.vx = SMOKE_WIND + (Math.random() - 0.5) * 0.04;
+    particle.vz = (Math.random() - 0.5) * 0.05;
+    particle.vy = SMOKE_RISE + Math.random() * 0.08;
+    particle.gravity = 0.02;
+    particle.maxLife = 4.4;
+    particle.life = particle.maxLife;
+    particle.spin = Math.random() * Math.PI * 2;
+  }
+
+  /**
+   * One warm mote of light near a torch, lantern or hanging light. It is drawn
+   * unlit, so a room still reads warm at night without a light engine.
+   */
+  glow(spot: ParticleSpot): void {
+    if (this.count >= MAX_PARTICLES) return;
+    const particle = this.items[this.count];
+    if (!particle) return;
+    this.count += 1;
+    particle.itemId = 'glow';
+    particle.x = spot.x + 0.5 + (Math.random() - 0.5) * 0.5;
+    particle.y = spot.y + 0.35 + Math.random() * 0.3;
+    particle.z = spot.z + 0.5 + (Math.random() - 0.5) * 0.5;
+    particle.vx = (Math.random() - 0.5) * 0.06;
+    particle.vz = (Math.random() - 0.5) * 0.06;
+    particle.vy = 0.03 + Math.random() * 0.05;
+    particle.gravity = 0;
+    particle.maxLife = 1.4;
     particle.life = particle.maxLife;
     particle.spin = Math.random() * Math.PI * 2;
   }
