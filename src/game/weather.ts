@@ -21,7 +21,7 @@ const HOLD: Record<WeatherState, readonly [number, number]> = {
 const RAIN: Record<WeatherState, number> = { clear: 0, cloudy: 0, rain: 0.75, storm: 1 };
 
 /** Sky gloom each state settles at, 0..1. */
-const GLOOM: Record<WeatherState, number> = { clear: 0, cloudy: 0.2, rain: 0.62, storm: 0.85 };
+const GLOOM: Record<WeatherState, number> = { clear: 0, cloudy: 0.22, rain: 0.72, storm: 0.95 };
 
 /** Wind range the check holds the value to. */
 export const WIND_MIN = 0.1;

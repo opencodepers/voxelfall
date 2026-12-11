@@ -1,25 +1,35 @@
 /**
- * One update call for all life: the original mobs, the farm animals, the
- * particle pool, the weather and the player feel. The frame loop calls this
- * once.
+ * One update call for all life: the mobs, the farm animals, the particle pool,
+ * the weather, the campfire, the villagers, the birds and the player feel. The
+ * frame loop calls this once.
  */
 
 import { audio } from '../audio/audio';
 import type { MobRenderState } from '../contracts';
 import type { AnimalManager } from '../game/animals';
+import { Campfire } from '../game/campfire';
 import { ChimneySmoke } from '../game/chimney-smoke';
 import { Rain } from '../game/rain';
+import { VillageBirds } from '../game/village-birds';
+import { FIRE_OFFSET } from '../game/villager-routes';
+import { VillagerManager } from '../game/villagers';
 import { WarmLight } from '../game/warm-light';
 import { weather } from '../game/weather';
 import type { MobManager, MobWorld } from '../game/mobs';
 import type { ParticlePool } from '../game/particles';
 import type { Player } from '../player/player';
+import { VILLAGE_HOUSES } from '../world/structures-plans';
 import type { SpawnPoint } from '../world/worldgen';
 
 /** Emitters for the life of the page; each keeps its own block scan. */
 const chimneySmoke = new ChimneySmoke();
 const warmLight = new WarmLight();
 const rain = new Rain();
+const campfire = new Campfire();
+const villagers = new VillagerManager();
+const birds = new VillageBirds();
+/** The village the campfire belongs to, found from the fire block itself. */
+let villageSite: { x: number; y: number; z: number } | null = null;
 
 export function updateLife(
   mobs: MobManager,
@@ -42,12 +52,26 @@ export function updateLife(
   chimneySmoke.update(dt, particles, blockAt, x, y, z, weather.wind);
   warmLight.update(dt, particles, blockAt, x, y, z);
   rain.update(dt, particles, blockAt, x, y, z);
+  campfire.update(dt, particles, blockAt, x, y, z);
+  const fire = campfire.spot;
+  if (fire) {
+    const site = { x: fire.x - FIRE_OFFSET.x, z: fire.z - FIRE_OFFSET.z };
+    const plazaY = fire.y - 1;
+    villagers.ensure(site, plazaY, VILLAGE_HOUSES);
+    birds.ensure(site, plazaY, VILLAGE_HOUSES[0]!);
+    villageSite = { x: site.x, y: plazaY, z: site.z };
+  }
+  villagers.update(dt, timeOfDay, blockAt);
+  if (villageSite) birds.update(dt, timeOfDay, villageSite, villageSite.y);
+  villagers.publish();
   player.feel.update(dt, player, world, particles);
   particles.update(dt);
   return [
     ...mobs.getRenderStates(),
     ...animals.getRenderStates(),
     ...particles.getMobStates(),
+    ...villagers.getRenderStates(),
+    ...birds.getRenderStates(),
     player.feel.handState(player),
   ];
 }

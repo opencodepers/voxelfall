@@ -1,9 +1,10 @@
 /**
- * One shared particle pool for dust, splashes and block bursts.
+ * One shared particle pool for dust, splashes, block bursts, smoke, rain,
+ * puddles, warm motes and campfire flame.
  *
  * Particles are drawn as small mob cubes, so the renderer needs no new hook.
  * The pool is fixed: MAX_PARTICLES slots are reused and a full pool drops new
- * spawns.
+ * spawns. Rain has its own budget, so a downpour never starves the smoke.
  */
 
 import {
@@ -17,8 +18,10 @@ import {
 import { itemForBlock } from './items';
 import { SMOKE_RISE, SMOKE_WIND } from './chimney-smoke';
 
-/** Hard cap on live particles. */
-export const MAX_PARTICLES = 120;
+/** Hard cap on live particles. Rain may use RAIN_LIMIT of them. */
+export const MAX_PARTICLES = 520;
+/** Rain budget, so a downpour never starves the smoke and the glow. */
+export const RAIN_LIMIT = 400;
 
 /** Where a puff starts: a block corner, world space. */
 export interface ParticleSpot {
@@ -60,12 +63,14 @@ function particleKind(itemId: ItemId): string {
   if (name === 'glow') return 'particle:sunGold';
   if (name === 'rain') return 'particle:rain';
   if (name === 'puddle') return 'particle:puddle';
+  if (name === 'flame') return 'particle:ember';
   return 'particle:paper';
 }
 
 export class ParticlePool {
   private readonly items: Particle[] = Array.from({ length: MAX_PARTICLES }, emptyParticle);
   private count = 0;
+  private rainCount = 0;
   private swingPending = false;
 
   constructor(events?: EventBus) {
@@ -172,10 +177,11 @@ export class ParticlePool {
    * reads as a line and not a dot.
    */
   rain(spot: ParticleSpot, wind: number): void {
-    if (this.count >= MAX_PARTICLES) return;
+    if (this.count >= MAX_PARTICLES || this.rainCount >= RAIN_LIMIT) return;
     const particle = this.items[this.count];
     if (!particle) return;
     this.count += 1;
+    this.rainCount += 1;
     particle.itemId = 'rain';
     particle.x = spot.x + Math.random();
     particle.y = spot.y + Math.random() * 0.6;
@@ -208,6 +214,25 @@ export class ParticlePool {
     particle.spin = 0;
   }
 
+  /** One flame puff from the campfire: a short warm rise, no fall. */
+  flame(spot: ParticleSpot): void {
+    if (this.count >= MAX_PARTICLES) return;
+    const particle = this.items[this.count];
+    if (!particle) return;
+    this.count += 1;
+    particle.itemId = 'flame';
+    particle.x = spot.x + 0.5 + (Math.random() - 0.5) * 0.4;
+    particle.y = spot.y + Math.random() * 0.3;
+    particle.z = spot.z + 0.5 + (Math.random() - 0.5) * 0.4;
+    particle.vx = (Math.random() - 0.5) * 0.2;
+    particle.vz = (Math.random() - 0.5) * 0.2;
+    particle.vy = 0.9 + Math.random() * 0.5;
+    particle.gravity = -0.4;
+    particle.maxLife = 0.55;
+    particle.life = particle.maxLife;
+    particle.spin = Math.random() * Math.PI * 2;
+  }
+
   dust(itemId: ItemId, position: Vec3, count = 4): void {
     this.burst(itemId, position, count, 0.9);
   }
@@ -223,6 +248,7 @@ export class ParticlePool {
       if (!particle) continue;
       particle.life -= step;
       if (particle.life <= 0) {
+        if (particle.itemId === 'rain') this.rainCount = Math.max(0, this.rainCount - 1);
         this.count -= 1;
         const last = this.items[this.count];
         if (last && index !== this.count) this.items[index] = last;
@@ -258,6 +284,7 @@ export class ParticlePool {
 
   clear(): void {
     this.count = 0;
+    this.rainCount = 0;
     this.swingPending = false;
   }
 

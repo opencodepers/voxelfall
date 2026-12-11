@@ -20,7 +20,9 @@ interface WeatherView {
   updateEnvironment?: (timeOfDay: number, elapsed: number) => void;
 }
 
-const gloomColor = new THREE.Color(PALETTE.mist);
+/** Storm grey: the sky leans to a dark slate, the fog to a mid grey. */
+const skyGrey = new THREE.Color(PALETTE.ash);
+const fogGrey = new THREE.Color(PALETTE.fog);
 /** Views already wrapped, so the environment hook is installed once. */
 const hooked = new WeakSet<object>();
 
@@ -46,21 +48,21 @@ function applyGloom(view: WeatherView): void {
   const sky = view.skyMaterial;
   if (sky) {
     const uniforms = sky.uniforms;
-    (uniforms['uZenith']?.value as THREE.Color | undefined)?.lerp(gloomColor, gloom * 0.62);
-    (uniforms['uHorizon']?.value as THREE.Color | undefined)?.lerp(gloomColor, gloom * 0.7);
-    (uniforms['uSunColor']?.value as THREE.Color | undefined)?.multiplyScalar(1 - gloom * 0.5);
-    (uniforms['uCloudColor']?.value as THREE.Color | undefined)?.lerp(gloomColor, gloom * 0.55);
+    (uniforms['uZenith']?.value as THREE.Color | undefined)?.lerp(skyGrey, gloom * 0.8);
+    (uniforms['uHorizon']?.value as THREE.Color | undefined)?.lerp(skyGrey, gloom * 0.72);
+    (uniforms['uSunColor']?.value as THREE.Color | undefined)?.multiplyScalar(1 - gloom * 0.62);
+    (uniforms['uCloudColor']?.value as THREE.Color | undefined)?.lerp(skyGrey, gloom * 0.75);
   }
   const terrain = view.material;
   if (terrain) {
     const uniforms = terrain.uniforms;
-    (uniforms['uSunColor']?.value as THREE.Color | undefined)?.multiplyScalar(1 - gloom * 0.45);
-    (uniforms['uAmbient']?.value as THREE.Color | undefined)?.lerp(gloomColor, gloom * 0.5);
-    (uniforms['uFogColor']?.value as THREE.Color | undefined)?.lerp(gloomColor, gloom * 0.6);
+    (uniforms['uSunColor']?.value as THREE.Color | undefined)?.multiplyScalar(1 - gloom * 0.55);
+    (uniforms['uAmbient']?.value as THREE.Color | undefined)?.lerp(fogGrey, gloom * 0.6);
+    (uniforms['uFogColor']?.value as THREE.Color | undefined)?.lerp(fogGrey, gloom * 0.7);
   }
   const scene = view.scene;
   if (scene && scene.background instanceof THREE.Color) {
-    scene.background.lerp(gloomColor, gloom * 0.6);
+    scene.background.lerp(fogGrey, gloom * 0.7);
     view.renderer?.setClearColor(scene.background, 1);
   }
 }

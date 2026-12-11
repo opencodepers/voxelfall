@@ -1,10 +1,10 @@
 /**
- * One small cube for a dust, splash, smoke, glow, rain or puddle particle. The
- * colour comes from the palette key in the particle kind, so the pool stays
- * free of Three.
+ * One small cube for a dust, splash, smoke, glow, rain, puddle or flame
+ * particle. The colour comes from the palette key in the particle kind, so the
+ * pool stays free of Three.
  *
  * The renderer passes the kind without its `particle:` prefix, so the keys here
- * are bare names: 'fog', 'rain', 'puddle'.
+ * are bare names: 'fog', 'rain', 'puddle', 'flame'.
  */
 
 import * as THREE from 'three';
@@ -24,6 +24,7 @@ const KIND_COLOUR: Record<string, PaletteKey> = {
   sunGold: 'sunGold',
   rain: 'fog',
   puddle: 'water',
+  flame: 'ember',
   paper: 'paper',
 };
 
@@ -43,6 +44,7 @@ function sizeFor(key: string): [number, number, number] {
   if (key === 'fog') return [SMOKE_SIZE, SMOKE_SIZE, SMOKE_SIZE];
   if (key === 'rain') return [0.09, 1.8, 0.09];
   if (key === 'puddle') return [1, 0.03, 1];
+  if (key === 'flame') return [0.18, 0.26, 0.18];
   if (key === 'sunGold') return [0.2, 0.2, 0.2];
   return [0.12, 0.12, 0.12];
 }
