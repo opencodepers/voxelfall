@@ -3,12 +3,14 @@
  * frame, in small slices, so a player never sees the world fill in.
  */
 
-/** Per-stage column times for the slowest few columns, in milliseconds. */
+/** One ring's totals, in milliseconds, plus its column count and workers. */
 export interface RingProfile {
-  generate: number[];
-  mesh: number[];
-  upload: number[];
+  columns: number;
+  generateMs: number;
+  meshMs: number;
+  uploadMs: number;
   queue: number;
+  workers: number;
 }
 
 /** What the loader needs from the chunk streamer. */
@@ -39,6 +41,7 @@ export async function fillRing(
   onProgress: (progress: number, ready: number, total: number) => void,
 ): Promise<void> {
   const total = source.ringTotal(radius);
+  const began = performance.now();
   onProgress(0, 0, total);
   const enough = Math.ceil(total * ENOUGH);
   for (;;) {
@@ -47,7 +50,7 @@ export async function fillRing(
     const ready = source.readyCount(radius);
     onProgress(Math.min(1, ready / Math.max(1, total)), ready, total);
     if (ready >= enough) {
-      report(source);
+      report(source, performance.now() - began);
       return;
     }
     await new Promise((resolve) => {
@@ -56,14 +59,26 @@ export async function fillRing(
   }
 }
 
-/** The slowest five columns per stage, so the next slow ring names its cost. */
-function report(source: RingSource): void {
+/**
+ * The ring's cost per column: what the workers spent generating and meshing,
+ * what the uploads cost, and what is left over as waiting.
+ */
+function report(source: RingSource, elapsed: number): void {
   if (typeof window === 'undefined' || !window.location.search.includes('debug=1')) return;
   const profile = source.profile?.();
   if (!profile) return;
-  const list = (values: number[]): string => values.map((ms) => `${ms.toFixed(1)}`).join(', ');
+  const columns = Math.max(1, profile.columns);
+  // Worker time is measured inside the worker; whatever is left of the ring's
+  // wall time is the time a column spent waiting for a free worker.
+  const generate = profile.generateMs / columns;
+  const mesh = profile.meshMs / columns;
+  const upload = profile.uploadMs / columns;
+  const wait = Math.max(0, (elapsed - profile.generateMs - profile.meshMs - profile.uploadMs) / columns);
+  const busy = Math.min(1, (profile.generateMs + profile.meshMs) / Math.max(1, profile.workers * elapsed));
   console.log(
-    `[boot] ring slowest five | generate ${list(profile.generate)} | ` +
-      `mesh ${list(profile.mesh)} | upload ${list(profile.upload)} | queue ${profile.queue}`,
+    `[boot] ring per column | generate ${generate.toFixed(0)} ms | mesh ${mesh.toFixed(0)} ms | ` +
+      `upload ${upload.toFixed(1)} ms | wait ${wait.toFixed(0)} ms | columns ${columns} | ` +
+      `queue ${profile.queue} | workers ${profile.workers} | busy ${(busy * 100).toFixed(0)}% | ` +
+      `total ${elapsed.toFixed(0)} ms`,
   );
 }

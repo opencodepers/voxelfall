@@ -40,9 +40,11 @@ scope.onmessage = (event: MessageEvent<WorkerRequest>) => {
 
       case 'generate': {
         const { seed, cx, cy, cz } = request.payload;
+        const began = performance.now();
         const chunk = generateChunk(seed, cx, cy, cz);
         computeChunkLight(chunk, registry);
-        reply({ type: 'generated', requestId: request.requestId, payload: { chunk } }, chunkTransferList(chunk));
+        const ms = performance.now() - began;
+        reply({ type: 'generated', requestId: request.requestId, payload: { chunk, ms } }, chunkTransferList(chunk));
         break;
       }
 
@@ -53,7 +55,9 @@ scope.onmessage = (event: MessageEvent<WorkerRequest>) => {
         // The pool sends the world seed with every mesh so grass and leaves
         // can take their biome colour. Older requests fall back to no tint.
         const seed = (request.payload as { seed?: number }).seed ?? 0;
+        const began = performance.now();
         const mesh = meshChunk(chunk, registry, neighbours, seed);
+        const ms = performance.now() - began;
         const transfer: Transferable[] = [
           mesh.positions.buffer as ArrayBuffer,
           mesh.normals.buffer as ArrayBuffer,
@@ -79,7 +83,7 @@ scope.onmessage = (event: MessageEvent<WorkerRequest>) => {
             mesh.water.indices.buffer as ArrayBuffer,
           );
         }
-        reply({ type: 'meshed', requestId: request.requestId, payload: { mesh } }, transfer);
+        reply({ type: 'meshed', requestId: request.requestId, payload: { mesh, ms } }, transfer);
         break;
       }
 

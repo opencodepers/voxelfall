@@ -54,7 +54,12 @@ export class ChunkWorkerPool {
     return this.slots.length;
   }
 
-  async generate(seed: number, cx: number, cy: number, cz: number): Promise<ChunkData> {
+  async generate(
+    seed: number,
+    cx: number,
+    cy: number,
+    cz: number,
+  ): Promise<{ chunk: ChunkData; ms: number }> {
     this.seed = seed;
     const response = await this.dispatch((requestId) => ({
       type: 'generate',
@@ -64,10 +69,14 @@ export class ChunkWorkerPool {
     if (response.type !== 'generated') {
       throw new Error('Worker did not return a chunk.');
     }
-    return response.payload.chunk;
+    return { chunk: response.payload.chunk, ms: response.payload.ms };
   }
 
-  async mesh(chunk: ChunkData, neighbours?: ChunkNeighbours, relight = false): Promise<ChunkMesh> {
+  async mesh(
+    chunk: ChunkData,
+    neighbours?: ChunkNeighbours,
+    relight = false,
+  ): Promise<{ mesh: ChunkMesh; ms: number }> {
     const response = await this.dispatch((requestId) => ({
       type: 'mesh',
       requestId,
@@ -77,7 +86,7 @@ export class ChunkWorkerPool {
     if (response.type !== 'meshed') {
       throw new Error('Worker did not return a mesh.');
     }
-    return response.payload.mesh;
+    return { mesh: response.payload.mesh, ms: response.payload.ms };
   }
 
   async ping(): Promise<void> {

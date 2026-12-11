@@ -22,17 +22,6 @@ import {
 } from './chunk-stream';
 import { enqueue, flushUploads, type UploadJob } from './chunk-upload';
 
-/** How many times a stage is kept for the slowest-five report. */
-const TOP = 5;
-
-/** The slowest few of a list, largest first. */
-function keep(times: number[], ms: number): void {
-  times.push(ms);
-}
-
-function slowest(times: number[]): number[] {
-  return [...times].sort((a, b) => b - a).slice(0, TOP);
-}
 
 export interface StreamStats {
   loaded: number;
@@ -56,9 +45,11 @@ export class ChunkStreamer {
   private overBudget = false;
   private centerX = 0;
   private centerZ = 0;
-  private readonly generateTimes: number[] = [];
-  private readonly meshTimes: number[] = [];
-  private readonly uploadTimes: number[] = [];
+  // Per-ring totals: worker time and upload time, so the leftover is waiting.
+  private busyGenerate = 0;
+  private busyMesh = 0;
+  private busyUpload = 0;
+  private columns = 0;
 
   constructor(
     private readonly pool: ChunkWorkerPool,
@@ -130,7 +121,9 @@ export class ChunkStreamer {
       this.centerZ,
       started + budgetMs,
       cap,
-      (ms) => keep(this.uploadTimes, ms),
+      (ms) => {
+        this.busyUpload += ms;
+      },
     );
     this.overBudget = performance.now() - started > budgetMs;
   }
@@ -155,16 +148,23 @@ export class ChunkStreamer {
     // Build the preset's ring, not a smaller one: the caller often asks for the
     // minimum it can play in, and a player must not see the rest fill in.
     const wanted = Math.max(radius, this.renderDistance);
+    // A new ring counts from zero, so a mean is this ring and not every ring.
+    this.busyGenerate = 0;
+    this.busyMesh = 0;
+    this.busyUpload = 0;
+    this.columns = 0;
     await fillRing(this, worldX, worldZ, wanted, onProgress);
   }
 
-  /** The slowest five columns per stage, for the loading screen's report. */
+  /** This ring's totals, for the loading screen's report. */
   profile(): RingProfile {
     return {
-      generate: slowest(this.generateTimes),
-      mesh: slowest(this.meshTimes),
-      upload: slowest(this.uploadTimes),
+      columns: this.columns,
+      generateMs: this.busyGenerate,
+      meshMs: this.busyMesh,
+      uploadMs: this.busyUpload,
       queue: this.uploads.length,
+      workers: this.pool.workerCount,
     };
   }
 
@@ -190,13 +190,15 @@ export class ChunkStreamer {
     this.generatingCount += 1;
     this.pool
       .generate(this.seed, cx, 0, cz)
-      .then((data) => {
+      .then(({ chunk: data, ms }) => {
         record!.generating = false;
         this.generatingCount -= 1;
         if (this.disposed) return;
         record!.data = data;
         applyEditsInChunk(this.records, this.pendingEdits, cx, cz);
-        keep(this.generateTimes, performance.now() - started);
+        // Worker time only: the wait for a free worker is not in here.
+        this.busyGenerate += ms;
+        void started;
       })
       .catch((error) => {
         console.error('Chunk generation failed', error);
@@ -215,11 +217,13 @@ export class ChunkStreamer {
     // Always relight from the 3x3 neighbourhood so borders agree.
     this.pool
       .mesh(data, neighboursOf(this.records, record), true)
-      .then((mesh) => {
+      .then(({ mesh, ms }) => {
         record!.meshing = false;
         this.meshingCount -= 1;
         if (this.disposed) return;
-        keep(this.meshTimes, performance.now() - started);
+        this.busyMesh += ms;
+        this.columns += 1;
+        void started;
         enqueue(this.uploads, record!, mesh);
       })
       .catch((error) => {

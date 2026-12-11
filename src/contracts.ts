@@ -386,12 +386,14 @@ export type WorkerResponse =
   | {
       readonly type: 'generated';
       readonly requestId: number;
-      readonly payload: { readonly chunk: ChunkData };
+      /** Worker time for this job, so the caller can separate work from wait. */
+      readonly payload: { readonly chunk: ChunkData; readonly ms: number };
     }
   | {
       readonly type: 'meshed';
       readonly requestId: number;
-      readonly payload: { readonly mesh: ChunkMesh };
+      /** Worker time for this job, so the caller can separate work from wait. */
+      readonly payload: { readonly mesh: ChunkMesh; readonly ms: number };
     }
   | {
       readonly type: 'error';
