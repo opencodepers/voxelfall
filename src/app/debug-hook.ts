@@ -11,7 +11,9 @@
 
 import {
   CHUNK_HEIGHT,
+  Events,
   type BlockRegistry,
+  type EventBus,
   type GameMode,
   type GameState,
   type QualityPreset,
@@ -57,6 +59,8 @@ export interface DebugApi {
   };
   perf(): FrameStats;
   teleport(x: number, y: number, z: number): boolean;
+  fall(): boolean;
+  breakBurst(name: string, x: number, y: number, z: number): boolean;
   look(yaw: number, pitch: number): boolean;
   setTime(hours: number): number;
   preset(name: string): string;
@@ -80,6 +84,7 @@ interface AppView {
   manager: ChunkManager | null;
   renderer: VoxelRenderer;
   registry: BlockRegistry;
+  events: EventBus;
   currentBiome: Biome;
   timeOfDay: number;
   lastPosition: Vec3;
@@ -197,6 +202,19 @@ export function installDebugHook(app: VoxelApp): void {
       if (!player) return false;
       player.yaw = yaw;
       player.pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, pitch));
+      return true;
+    },
+    fall: () => {
+      const player = view.player;
+      if (!player) return false;
+      player.flying = false;
+      player.velocity.y = 0;
+      return true;
+    },
+    breakBurst: (name, x, y, z) => {
+      const definition = view.registry.byName(name);
+      if (!definition) return false;
+      view.events.emit(Events.BlockBroken, { blockId: definition.id, position: { x, y, z } });
       return true;
     },
     setTime: (hours: number) => {
