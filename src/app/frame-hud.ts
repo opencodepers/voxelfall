@@ -119,6 +119,8 @@ export abstract class FrameHud extends AppShell {
 
   protected updateHud(force = false): void {
     if (!this.hud || !this.player) return;
+    // Hang the board text once the village is known.
+    this.syncBoardLabel();
     const info = this.renderer.info;
     this.state.stats = {
       fps: info.fps,

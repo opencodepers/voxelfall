@@ -36,6 +36,7 @@ export abstract class AppShell extends AppLifecycle {
     this.menu?.dispose();
     this.menu = null;
     this.clearOverlay();
+    this.clearBoardLabel();
     const reuseMenuWorld = this.menuManager !== null && this.seed === DEFAULT_SEED;
     if (!reuseMenuWorld) {
       this.menuManager?.dispose();
@@ -76,6 +77,9 @@ export abstract class AppShell extends AppLifecycle {
       if (save) {
         manager.applyEdits(save.edits);
         this.animals.restore(save.animals);
+        this.restoreTradeState(save.trades, save.chestOpened);
+      } else {
+        this.restoreTradeState(undefined, false);
       }
 
       this.loadingView?.update(0.94, 'Settling the ground', 'Clearing the spawn glade');
