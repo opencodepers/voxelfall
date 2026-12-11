@@ -1,6 +1,9 @@
 /**
- * Village blocks: the bed and the wheat crop. Moved from blocks.ts with no
- * change to either definition.
+ * Village blocks: the bed with its pillow and three blanket colours, the rug,
+ * the hanging chain and the stone chimney.
+ *
+ * Only seven ids are added. Headboards, beams, tables and fence posts reuse
+ * timber, plaster reuses sandstone, and the window glass reuses glass.
  */
 
 import type { BlockDefinition } from '../contracts';
@@ -23,4 +26,56 @@ const wheat = cube(BlockIds.wheat, 'wheat', 'Wheat', allFaces('leaves'), {
   sound: 'soft',
 });
 
-export const VILLAGE_BLOCKS: readonly BlockDefinition[] = [bed, wheat];
+const pillow = cube(BlockIds.pillow, 'pillow', 'Pillow', allFaces('snow'), {
+  hardness: 0.3,
+  sound: 'soft',
+  roughness: 1,
+});
+
+function blanket(id: number, name: string, displayName: string, top: Parameters<typeof allFaces>[0]) {
+  return cube(
+    id,
+    name,
+    displayName,
+    { east: 'bark', west: 'bark', north: 'bark', south: 'bark', up: top, down: 'bark' },
+    { hardness: 0.4, sound: 'soft', roughness: 1 },
+  );
+}
+
+const blanketRose = blanket(BlockIds.blanketRose, 'blanket_rose', 'Rose blanket', 'cherry-leaves');
+const blanketSage = blanket(BlockIds.blanketSage, 'blanket_sage', 'Sage blanket', 'leaves');
+const blanketAmber = blanket(BlockIds.blanketAmber, 'blanket_amber', 'Amber blanket', 'sand');
+
+const rug = cube(
+  BlockIds.rug,
+  'rug',
+  'Rug',
+  { east: 'bark', west: 'bark', north: 'bark', south: 'bark', up: 'cherry-leaves', down: 'bark' },
+  { hardness: 0.4, sound: 'soft', roughness: 1 },
+);
+
+const chain = cube(BlockIds.chain, 'chain', 'Chain', allFaces('bark'), {
+  hardness: 0.2,
+  solid: false,
+  transparent: true,
+  shape: 'cross',
+  sound: 'wood',
+});
+
+const chimney = cube(BlockIds.chimney, 'chimney', 'Chimney', allFaces('stone'), {
+  hardness: 1.8,
+  tool: 'pick',
+  roughness: 0.8,
+});
+
+export const VILLAGE_BLOCKS: readonly BlockDefinition[] = [
+  bed,
+  wheat,
+  pillow,
+  blanketRose,
+  blanketSage,
+  blanketAmber,
+  rug,
+  chain,
+  chimney,
+];

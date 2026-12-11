@@ -40,6 +40,13 @@ export const BlockIds = {
   chest: 28,
   bed: 29,
   wheat: 30,
+  pillow: 31,
+  blanketRose: 32,
+  blanketSage: 33,
+  blanketAmber: 34,
+  rug: 35,
+  chain: 36,
+  chimney: 37,
 } as const;
 
 export const SEA_LEVEL = 26;
