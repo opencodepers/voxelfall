@@ -15,6 +15,7 @@ import { Player } from '../player/player';
 import { BlockInteraction } from '../player/interaction';
 import { audio } from '../audio/audio';
 import { createStartingInventory, InventoryModel, itemForBlock } from '../game/items';
+import { takeOneSelected } from '../game/inventory-actions';
 import type { WorldSave } from '../game/save';
 import { HudView } from '../ui/hud-view';
 import { LoadingView } from '../ui/loading-view';
@@ -98,12 +99,10 @@ export abstract class AppShell extends AppLifecycle {
       this.interaction = new BlockInteraction(this.registry, manager, (kind, blockId, position) => {
         const definition = this.registry.get(blockId);
         const label = definition?.displayName ?? 'Block';
+        let full = false;
         if (kind === 'break') {
           const itemId = itemForBlock(blockId);
-          if (itemId) {
-            const left = this.inventoryModel.add(itemId, 1);
-            if (left > 0) this.drops.spawn(itemId, left, position);
-          }
+          if (itemId) full = this.inventoryModel.add(itemId, 1) > 0;
           if (this.inventoryModel.selectedStack?.durability !== undefined) {
             const broke = this.inventoryModel.damageSelected(1);
             if (broke) this.hud?.showNotice('Your tool broke');
@@ -112,14 +111,13 @@ export abstract class AppShell extends AppLifecycle {
           this.syncHotbar();
           this.saveSoon();
         } else {
-          const stack = this.inventoryModel.selectedStack;
-          if (stack) this.inventoryModel.remove(stack.itemId, 1);
+          takeOneSelected(this.inventoryModel);
           audio.place(definition?.sound ?? 'stone');
           this.syncHotbar();
           this.saveSoon();
         }
         this.events.emit(kind === 'break' ? Events.BlockBroken : Events.BlockPlaced, { blockId, position });
-        this.hud?.showNotice(kind === 'break' ? `Mined ${label}` : `Placed ${label}`);
+        this.hud?.showNotice(full ? 'Inventory full' : kind === 'break' ? `Mined ${label}` : `Placed ${label}`);
       });
 
       this.timeOfDay = save?.timeOfDay ?? START_TIME_OF_DAY;

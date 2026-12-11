@@ -71,7 +71,7 @@ export abstract class AppInventory extends AppInput {
     this.inventoryModel.setSelected(slot);
     this.syncHotbar();
     const stack = this.inventoryModel.selectedStack;
-    this.hud?.showNotice(stack ? itemName(stack.itemId) : 'Empty slot');
+    this.hud?.showNotice(stack ? itemName(stack.itemId) : 'Empty slot', 2000);
     this.events.emit(Events.HotbarSlotChanged, { slot, blockId: 0 });
   }
 
@@ -96,9 +96,9 @@ export abstract class AppInventory extends AppInput {
       atlas: this.atlasView,
       registry: this.registry,
       inventory: this.inventoryModel,
-      onSelectSlot: (slot) => {
-        this.inventoryModel.swapWithSelected(slot);
+      onChange: () => {
         this.syncHotbar();
+        this.saveSoon();
       },
       onCraft: (recipeId) => {
         const recipe = recipeById(recipeId);
