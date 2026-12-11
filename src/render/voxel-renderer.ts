@@ -37,6 +37,7 @@ import {
   type TextureAtlasSource,
 } from '../contracts';
 import { animateMobModel, createMobModel, disposeMobModel } from './mob-models';
+import { FlameLayer } from './flame-layer';
 import { GodRaysShader, GradeShader } from './shaders/grade-shader';
 import { PETAL_FRAGMENT_SHADER, PETAL_VERTEX_SHADER } from './shaders/petal-shader';
 import { SKY_FRAGMENT_SHADER, SKY_VERTEX_SHADER } from './shaders/sky-shader';
@@ -73,6 +74,8 @@ function smoothstep(edge0: number, edge1: number, value: number): number {
 }
 
 export class VoxelRenderer implements Renderer {
+  /** The campfire flame, made on the first frame that has a fire. */
+  private flameLayer: FlameLayer | null = null;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(70, 1, 0.09, 420);
   private readonly chunkRoot = new THREE.Group();
@@ -277,7 +280,16 @@ export class VoxelRenderer implements Renderer {
     this.applySize();
   }
 
+  /** Show the campfire plume over an ember block, or hide it with null. */
+  setFlamePlume(spot: { x: number; y: number; z: number } | null): void {
+    if (!this.flameLayer) this.flameLayer = new FlameLayer(this.scene);
+    this.flameLayer.show(spot);
+  }
+
   renderFrame(frame: RenderFrame): void {
+    if (!this.flameLayer) this.flameLayer = new FlameLayer(this.scene);
+    this.flameLayer.update(frame.dt, this.camera);
+
     if (!this.renderer) return;
     this.elapsed = frame.elapsed;
 
