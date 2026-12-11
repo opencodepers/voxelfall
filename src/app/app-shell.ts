@@ -2,10 +2,6 @@
  * App shell: owns the renderer, the chunk manager, the player and the screens.
  * Menu -> loading -> playing; pointer lock drives mouse look; the day clock
  * advances while the world is being played.
- *
- * The shell is a chain of small layers, one file each, from the state in
- * `app-core.ts` up through save, input, inventory, settings, screens and
- * lifecycle. This file holds the top of the chain: starting a world.
  */
 
 import { Events } from '../contracts';
@@ -26,9 +22,10 @@ import { DEFAULT_SEED, MAX_HEALTH, START_TIME_OF_DAY, parseSeed, wait } from './
 export { DAY_LENGTH_SECONDS, START_TIME_OF_DAY } from './app-core';
 
 export abstract class AppShell extends AppLifecycle {
-  protected async play(seedInput: string, save?: WorldSave): Promise<void> {
+  protected async play(seedInput: string, save?: WorldSave, name?: string): Promise<void> {
     if (this.state.mode === 'loading' || this.sceneReady) return;
     this.seed = save?.seed ?? parseSeed(seedInput);
+    this.worldName = (save?.name ?? name ?? 'My valley').trim().slice(0, 24) || 'My valley';
     this.state.seed = this.seed;
     this.state.hotbar = [...this.state.hotbar];
     this.inventoryModel = save ? new InventoryModel(save.inventory) : createStartingInventory();
@@ -76,7 +73,10 @@ export abstract class AppShell extends AppLifecycle {
         this.loadingView?.update(percent, 'Raising the valley', `${ready} of ${total} columns`);
       });
 
-      if (save) manager.applyEdits(save.edits);
+      if (save) {
+        manager.applyEdits(save.edits);
+        this.animals.restore(save.animals);
+      }
 
       this.loadingView?.update(0.94, 'Settling the ground', 'Clearing the spawn glade');
       if (!save) {
