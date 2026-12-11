@@ -1,8 +1,9 @@
 /**
  * Village frames: the houses from the path in daylight, a room at night with
- * the bed and the warm lights, the doorway, and one house from the plaza at
- * night. The camera stands by rule: far enough back for all plots to frame, on
- * the floor for the room, in the threshold for the door, on the plaza at night.
+ * the bed and the warm lights, the doorway, one house from the plaza at night
+ * and the village in rain. The camera stands by rule: about 16 blocks from a
+ * house for the wide shots, on the floor for the room, in the threshold for the
+ * door, on the plaza at night.
  *
  * Usage: npm run build && node tools/capture/village.mjs [seed] [preset]
  */
@@ -132,22 +133,27 @@ try {
     console.log(`[village] ${name}.png`);
   };
 
-  // Outside: stand far enough back that all three plots sit inside one frame,
-  // and aim at the middle of the village so the chimneys and their smoke read.
+  // Outside: stand about 16 blocks from the nearest house, on natural ground
+  // with open sky, so one chimney is near and its smoke reads.
   const houses = world.VILLAGE_HOUSES.map((p) => ({ x: site.x + p.dx + 0.5, z: site.z + p.dz + 0.5 }));
   let outsideEye = null;
   let bestScore = -Infinity;
-  for (const back of [24, 22, 26]) {
+  for (const back of [16, 18, 20]) {
     for (let degrees = 0; degrees < 360; degrees += 10) {
       const angle = (degrees * Math.PI) / 180;
       const x = Math.round(site.x + Math.cos(angle) * back);
       const z = Math.round(site.z + Math.sin(angle) * back);
       const clearance = Math.min(...houses.map((h) => Math.hypot(h.x - x, h.z - z)));
-      if (clearance < 8) continue;
+      // About 16 blocks from the nearest house, so one chimney is near.
+      if (clearance < 12 || clearance > 22) continue;
       const ground = await page.evaluate((p) => window.__vf.surface(p.x, p.z), { x, z });
       if (ground <= 27) continue;
+      // Natural ground only: never stand on a fence, a roof or a plot.
+      if (ground !== sample(x, z).height) continue;
       const head = await page.evaluate((p) => window.__vf.blockAt(p.x, p.y + 1, p.z), { x, y: ground, z });
       if (head !== null) continue;
+      const above = await page.evaluate((p) => window.__vf.blockAt(p.x, p.y + 2, p.z), { x, y: ground, z });
+      if (above !== null) continue;
       const eye = { x: x + 0.5, y: ground + 1, z: z + 0.5 };
       const bearing = Math.atan2(site.x + 0.5 - eye.x, site.z + 0.5 - eye.z);
       let framed = 0;
@@ -156,7 +162,7 @@ try {
         const delta = Math.abs((((own - bearing + Math.PI * 3) % (Math.PI * 2)) - Math.PI));
         if (delta < 0.6) framed += 1;
       }
-      const score = framed * 10 - Math.abs(back - 24);
+      const score = framed * 10 - Math.abs(clearance - 16);
       if (score > bestScore) {
         bestScore = score;
         outsideEye = eye;
@@ -196,6 +202,19 @@ try {
   const nightEye = { x: site.x - 3, y: plazaY + 1, z: site.z - 3 };
   await stand(nightEye, lookAt(nightEye, { x: houseX + 0.5, y: base + 4, z: houseZ }));
   await grab('village-night');
+
+  // Rain: the same stand in rain, so the lit windows and the smoke read against
+  // the grey sky. The plume needs a moment to build again.
+  await page.evaluate(() => window.__vf.setWeather('rain'));
+  await page.evaluate(() => window.__vf.setTime(15));
+  await stand(outsideEye, lookAt(outsideEye, { x: site.x + 0.5, y: plazaY + 7, z: site.z + 0.5 }));
+  for (let wait = 0; wait < 30; wait += 1) {
+    const alive = await page.evaluate(() => (window.__vfParticles ? window.__vfParticles.count() : 0));
+    if (alive >= 80) break;
+    await sleep(500);
+  }
+  console.log(`[village] rain particles ${await page.evaluate(() => (window.__vfParticles ? window.__vfParticles.count() : -1))}`);
+  await grab('village-rain');
 } finally {
   await browser.close();
   server.kill('SIGTERM');
