@@ -39,7 +39,7 @@ const STYLES = `
 .vf-touch__slot { display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid color-mix(in srgb, var(--vf-color-line) 55%, transparent); background: color-mix(in srgb, var(--vf-color-slate) 35%, transparent); padding: 0; }
 .vf-touch__slot.is-active { border-color: var(--vf-color-accent); }
 .vf-touch__slot img { width: 22px; height: 22px; image-rendering: pixelated; }
-.vf-touch__hint { position: absolute; left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); transform: translateX(-50%); font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; color: color-mix(in srgb, var(--vf-color-mist) 50%, transparent); white-space: nowrap; }
+.vf-touch__hint { display: none; }
 @media (max-width: 520px) {
   .vf-touch__stick { width: 112px; height: 112px; }
   .vf-touch__knob { width: 46px; height: 46px; margin: -23px 0 0 -23px; }
