@@ -1,10 +1,13 @@
 /**
- * Village layout: three houses around a plaza, a gravel path to each door, a
- * farm plot and the site dispatch that picks a builder per structure type.
+ * Village layout: three fenced house plots around a plaza, a gravel path from
+ * each gate to the plaza rim, a farm plot and the site dispatch that picks a
+ * builder per structure type.
  */
 
 import { BlockIds } from './blocks';
-import { getBlockOrAir, HOUSE_HALF, buildHouse, lantern, preparePlot, plant, put } from './structures-build';
+import { getBlockOrAir, lantern, plant, preparePlot, put } from './structures-build';
+import { PLOT_PAD, buildHouse, frontEdge, houseExtents } from './structures-house';
+import { SOLO_HOUSE, VILLAGE_HOUSES } from './structures-plans';
 import {
   buildBridge,
   buildSeasideRuin,
@@ -15,45 +18,65 @@ import {
 import type { StructureSite, StructureTerrainQuery } from './structures-data';
 import type { ChunkData } from '../contracts';
 
-interface HousePlan {
-  readonly dx: number;
-  readonly dz: number;
-  /** +1 = the door faces +Z, -1 = it faces -Z. */
-  readonly facing: 1 | -1;
-}
-
-/**
- * Three houses around a small plaza. Footprints are 7x7 and at least one block
- * apart, so no house can intersect another.
- */
-export const VILLAGE_HOUSES: readonly HousePlan[] = [
-  { dx: -7, dz: -6, facing: 1 },
-  { dx: 6, dz: -5, facing: 1 },
-  { dx: 0, dz: 7, facing: -1 },
-];
+export { VILLAGE_HOUSES };
 
 const PLAZA_RADIUS = 5;
 
 /**
- * A gravel path from the door apron to the nearest point of the plaza rim.
- * It follows the ground, skips the plaza itself and never enters a house.
+ * A gravel lane from the gate to the nearest point of the plaza rim. It leaves
+ * the gate straight out, so it never crosses a fence, then follows the ground
+ * and skips the plaza itself and every plot in keepOut.
  */
-function path(chunk: ChunkData, site: StructureSite, doorX: number, doorZ: number, query: StructureTerrainQuery): void {
+function path(
+  chunk: ChunkData,
+  site: StructureSite,
+  doorX: number,
+  gateZ: number,
+  facing: 1 | -1,
+  query: StructureTerrainQuery,
+  keepOut: { minX: number; maxX: number; minZ: number; maxZ: number },
+): void {
+  const leadZ = gateZ + facing * 3;
+  const cells: { x: number; z: number }[] = [];
+  for (let step = 1; step <= 3; step += 1) cells.push({ x: doorX, z: gateZ + facing * step });
   const offX = doorX - site.x;
-  const offZ = doorZ - site.z;
+  const offZ = leadZ - site.z;
   const length = Math.hypot(offX, offZ) || 1;
   const rimX = site.x + (offX / length) * PLAZA_RADIUS;
   const rimZ = site.z + (offZ / length) * PLAZA_RADIUS;
-  const steps = Math.max(Math.abs(Math.round(rimX) - doorX), Math.abs(Math.round(rimZ) - doorZ));
-  for (let step = 0; step <= steps; step += 1) {
-    const t = steps === 0 ? 0 : step / steps;
-    const x = Math.round(doorX + (rimX - doorX) * t);
-    const z = Math.round(doorZ + (rimZ - doorZ) * t);
-    if (Math.hypot(x - site.x, z - site.z) <= PLAZA_RADIUS) continue;
-    const ground = query.sample(x, z).height;
-    put(chunk, x, ground, z, BlockIds.gravel);
-    for (let y = ground + 1; y <= ground + 4; y += 1) put(chunk, x, y, z, BlockIds.air);
+  const steps = Math.max(Math.abs(Math.round(rimX) - doorX), Math.abs(Math.round(rimZ) - leadZ));
+  for (let step = 1; step <= steps; step += 1) {
+    const t = step / steps;
+    cells.push({ x: Math.round(doorX + (rimX - doorX) * t), z: Math.round(leadZ + (rimZ - leadZ) * t) });
   }
+  for (const cell of cells) {
+    if (cell.x >= keepOut.minX && cell.x <= keepOut.maxX && cell.z >= keepOut.minZ && cell.z <= keepOut.maxZ) continue;
+    if (Math.hypot(cell.x - site.x, cell.z - site.z) <= PLAZA_RADIUS) continue;
+    const ground = query.sample(cell.x, cell.z).height;
+    put(chunk, cell.x, ground, cell.z, BlockIds.gravel);
+    for (let y = ground + 1; y <= ground + 4; y += 1) put(chunk, cell.x, y, cell.z, BlockIds.air);
+  }
+}
+
+/** Levels the plot under a plan and returns its floor height. */
+function levelPlot(
+  chunk: ChunkData,
+  x: number,
+  z: number,
+  plan: typeof SOLO_HOUSE,
+  query: StructureTerrainQuery,
+  minBase = 0,
+): number {
+  const ext = houseExtents(plan);
+  return preparePlot(
+    chunk,
+    x + ext.minX - PLOT_PAD,
+    x + ext.maxX + PLOT_PAD,
+    z + ext.minZ - PLOT_PAD,
+    z + ext.maxZ + PLOT_PAD,
+    query,
+    minBase,
+  );
 }
 
 function buildVillage(chunk: ChunkData, site: StructureSite, query: StructureTerrainQuery): void {
@@ -80,12 +103,19 @@ function buildVillage(chunk: ChunkData, site: StructureSite, query: StructureTer
   for (const plan of VILLAGE_HOUSES) {
     const houseX = site.x + plan.dx;
     const houseZ = site.z + plan.dz;
+    const ext = houseExtents(plan);
     // A house never sits below the plaza, so its door opens onto the path.
-    const houseBase = preparePlot(chunk, houseX, houseZ, query, plazaY);
-    buildHouse(chunk, houseX, houseBase, houseZ, plan.facing);
-    // A path from the door apron to the plaza rim, laid on the ground.
-    const doorZ = houseZ + plan.facing * (HOUSE_HALF + 1);
-    path(chunk, site, houseX, doorZ, query);
+    const houseBase = levelPlot(chunk, houseX, houseZ, plan, query, plazaY);
+    buildHouse(chunk, houseX, houseBase, houseZ, plan);
+    // The path starts at the gate, one block out from the fence line, and
+    // keeps off the plot it belongs to.
+    const gateZ = houseZ + frontEdge(plan) + plan.facing * PLOT_PAD;
+    path(chunk, site, houseX, gateZ, plan.facing, query, {
+      minX: houseX + ext.minX - PLOT_PAD,
+      maxX: houseX + ext.maxX + PLOT_PAD,
+      minZ: houseZ + ext.minZ - PLOT_PAD,
+      maxZ: houseZ + ext.maxZ + PLOT_PAD,
+    });
   }
 
   buildFarm(chunk, site, query);
@@ -146,8 +176,8 @@ function buildFarm(chunk: ChunkData, site: StructureSite, query: StructureTerrai
 export function buildSite(chunk: ChunkData, site: StructureSite, query: StructureTerrainQuery): void {
   switch (site.type) {
     case 'blossom-house': {
-      const houseBase = preparePlot(chunk, site.x, site.z, query);
-      buildHouse(chunk, site.x, houseBase, site.z, 1);
+      const houseBase = levelPlot(chunk, site.x, site.z, SOLO_HOUSE, query);
+      buildHouse(chunk, site.x, houseBase, site.z, SOLO_HOUSE);
       break;
     }
     case 'blossom-village':
