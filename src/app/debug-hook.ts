@@ -50,7 +50,10 @@ export interface DebugApi {
     yaw: number;
     pitch: number;
     biome: string;
+    /** Chunk columns with a built mesh, nearest first. */
     chunks: number;
+    /** Chunk columns generated and meshed around the player. */
+    loaded: number;
   };
   perf(): FrameStats;
   teleport(x: number, y: number, z: number): boolean;
@@ -165,6 +168,7 @@ export function installDebugHook(app: VoxelApp): void {
       pitch: view.player?.pitch ?? 0,
       biome: view.currentBiome,
       chunks: view.manager?.stats.rendered ?? 0,
+      loaded: view.manager?.stats.loaded ?? 0,
     }),
     perf: () => {
       return {
