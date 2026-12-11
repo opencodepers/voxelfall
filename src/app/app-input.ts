@@ -72,6 +72,11 @@ export abstract class AppInput extends AppPersist {
       this.toggleDebugOverlay();
       return;
     }
+    if (event.code === 'Escape' && this.state.mode === 'paused') {
+      event.preventDefault();
+      this.resumeGame();
+      return;
+    }
     if (this.state.mode !== 'playing') return;
     if (event.code === 'KeyM' && !event.repeat) {
       const muted = !(this.state.settings.masterMuted ?? false);
@@ -92,7 +97,7 @@ export abstract class AppInput extends AppPersist {
         return;
       }
       event.preventDefault();
-      this.openSettings();
+      this.openPause();
       return;
     }
     if (event.code === 'KeyO') {
