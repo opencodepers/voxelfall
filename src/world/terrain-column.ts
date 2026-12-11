@@ -33,7 +33,9 @@ function topBlock(biome: Biome, height: number, seed: number, x: number, z: numb
     case 'desert':
       return BlockIds.dune;
     case 'snow':
-      return BlockIds.snowgrass;
+      // Pine wood floor: dark needle litter, not snow. Snow belongs on the cold
+      // high ground above it, or the wood reads as a white field.
+      return height > 46 ? BlockIds.snowgrass : BlockIds.loam;
     case 'mountain':
       return height > 48 ? BlockIds.snow : hash2(x, z, seed + 212) > 0.85 ? BlockIds.gravel : BlockIds.stone;
     case 'peak':
