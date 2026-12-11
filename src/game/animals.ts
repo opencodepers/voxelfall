@@ -6,6 +6,7 @@
  */
 
 import type { MobKind, MobRenderState, Vec3 } from '../contracts';
+import type { AnimalSave } from './save';
 import { SEA_LEVEL } from '../world/blocks';
 import { findSpot, groundAt, updateBird, updateGround } from './animal-walk';
 import {
@@ -69,6 +70,35 @@ export class AnimalManager {
     }
     this.updateMs = performance.now() - start;
     this.publish();
+  }
+
+  /** Kind and position of each animal, for the world save. */
+  toSave(): AnimalSave[] {
+    return this.animals.map((animal) => ({
+      kind: animal.kind,
+      x: animal.position.x,
+      y: animal.position.y,
+      z: animal.position.z,
+      yaw: animal.yaw,
+    }));
+  }
+
+  /** Restore saved animals and stop the first-run seed from adding more. */
+  restore(list: readonly AnimalSave[]): void {
+    this.animals.length = 0;
+    this.initialized = true;
+    for (const entry of list.slice(0, MAX_ANIMALS)) {
+      const kind = entry.kind as AnimalKind;
+      if (kind !== 'cow' && kind !== 'sheep' && kind !== 'chicken' && kind !== 'bird') continue;
+      const position = { x: entry.x, y: entry.y, z: entry.z };
+      this.add(kind, position);
+      const animal = this.animals[this.animals.length - 1];
+      if (animal) {
+        animal.yaw = entry.yaw;
+        animal.anchor = { ...position };
+        animal.target = { ...position };
+      }
+    }
   }
 
   getRenderStates(): MobRenderState[] {
