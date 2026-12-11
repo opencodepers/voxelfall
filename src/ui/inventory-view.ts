@@ -21,6 +21,7 @@ export interface InventoryViewOptions {
   size: GridSize;
   onChange(): void;
   onMessage(text: string): void;
+  onSound?(kind: 'click' | 'chime'): void;
   onClose(): void;
 }
 
@@ -73,6 +74,7 @@ export class InventoryView {
     this.stash = new InventoryGrid({
       inventory: options.inventory,
       iconFor,
+      onSound: () => options.onSound?.('click'),
       onChange: options.onChange,
     });
     stashHost.append(this.stash.element);
@@ -85,6 +87,7 @@ export class InventoryView {
       putBack: (stack) => this.stash.putBack(stack),
       onChange: changed,
       onMessage: options.onMessage,
+      onSound: () => options.onSound?.('chime'),
     });
     craftHost.append(this.crafting.element);
 

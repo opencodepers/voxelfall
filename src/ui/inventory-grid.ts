@@ -18,6 +18,7 @@ import { moveStack, quickMove } from '../game/inventory-actions';
 export interface InventoryGridOptions {
   inventory: InventoryModel;
   iconFor(itemId: ItemId): string;
+  onSound?(): void;
   onChange(): void;
 }
 
@@ -26,6 +27,7 @@ export class InventoryGrid {
   private readonly inventory: InventoryModel;
   private readonly iconFor: (itemId: ItemId) => string;
   private readonly onChange: () => void;
+  private readonly onSound: (() => void) | undefined;
   private readonly stash: HTMLDivElement;
   private readonly hotbar: HTMLDivElement;
   private readonly hint: HTMLParagraphElement;
@@ -35,6 +37,7 @@ export class InventoryGrid {
     this.inventory = options.inventory;
     this.iconFor = options.iconFor;
     this.onChange = options.onChange;
+    this.onSound = options.onSound;
 
     const element = document.createElement('div');
     element.className = 'vf-inv';
@@ -179,6 +182,7 @@ export class InventoryGrid {
     if (this.picked === null) {
       if (!this.inventory.slots[slot]) return;
       this.picked = slot;
+      this.onSound?.();
       this.refresh();
       return;
     }
@@ -188,6 +192,7 @@ export class InventoryGrid {
   private place(from: number, to: number): void {
     this.picked = null;
     if (Number.isFinite(from) && moveStack(this.inventory, from, to)) {
+      this.onSound?.();
       this.refresh();
       this.onChange();
       return;

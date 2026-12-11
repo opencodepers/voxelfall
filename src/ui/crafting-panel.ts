@@ -19,6 +19,7 @@ export interface CraftingPanelOptions {
   putBack(stack: ItemStack): void;
   onChange(): void;
   onMessage(text: string): void;
+  onSound?(): void;
 }
 
 export class CraftingPanel {
@@ -33,6 +34,8 @@ export class CraftingPanel {
   private readonly gridElement: HTMLDivElement;
   private readonly resultButton: HTMLButtonElement;
   private readonly hint: HTMLParagraphElement;
+  private readonly onSound: (() => void) | undefined;
+  private lastOutput: ItemId | null = null;
 
   constructor(options: CraftingPanelOptions) {
     this.grid = options.grid;
@@ -42,6 +45,7 @@ export class CraftingPanel {
     this.putBack = options.putBack;
     this.onChange = options.onChange;
     this.onMessage = options.onMessage;
+    this.onSound = options.onSound;
 
     const element = document.createElement('div');
     element.className = 'vf-craft';
@@ -99,6 +103,9 @@ export class CraftingPanel {
     } else {
       this.resultButton.title = 'No recipe';
     }
+    const output = result?.output ?? null;
+    if (output && output !== this.lastOutput) this.onSound?.();
+    this.lastOutput = output;
     this.hint.textContent = result
       ? 'Click the result, or shift-click for as many as fit.'
       : size === 3
