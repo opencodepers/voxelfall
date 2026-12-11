@@ -11,6 +11,7 @@ import { BlockIds, SEA_LEVEL } from './blocks';
 import { getLocalBlock, setLocalBlock } from './chunk';
 import { sampleTerrain } from './terrain-height';
 import { hash2 } from './terrain-noise';
+import { siteCoversPoint, type StructureTerrainQuery } from './structures';
 
 const CELL = 9;
 /** Rocks stay clear of the spawn ring and the village ground around it. */
@@ -60,6 +61,7 @@ export function addBoulders(chunk: ChunkData, seed: number): void {
   const endCellX = Math.floor((minX + CHUNK_SIZE + 4) / CELL);
   const startCellZ = Math.floor((minZ - 4) / CELL);
   const endCellZ = Math.floor((minZ + CHUNK_SIZE + 4) / CELL);
+  const query: StructureTerrainQuery = { sample: (x, z) => sampleTerrain(seed, x, z) };
 
   for (let cellZ = startCellZ; cellZ <= endCellZ; cellZ += 1) {
     for (let cellX = startCellX; cellX <= endCellX; cellX += 1) {
@@ -69,6 +71,9 @@ export function addBoulders(chunk: ChunkData, seed: number): void {
       const x = cellX * CELL + Math.floor(hash2(cellX, cellZ, seed + 251) * CELL);
       const z = cellZ * CELL + Math.floor(hash2(cellX, cellZ, seed + 261) * CELL);
       if (Math.hypot(x, z) < CLEAR_RADIUS) continue;
+      // Rock never lands on a built place: a boulder inside a room would cut
+      // through the walls and the floor.
+      if (siteCoversPoint(seed, query, x, z, 3)) continue;
       const sample = sampleTerrain(seed, x, z);
       if (sample.height <= SEA_LEVEL + 1) continue;
       if (sample.biome !== 'meadow' && sample.biome !== 'forest' && sample.biome !== 'mountain') continue;

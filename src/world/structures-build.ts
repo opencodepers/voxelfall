@@ -100,9 +100,15 @@ const PLOT_PAD = 1;
  * below becomes a stone plinth, ground above is cut, and the air above the
  * plot is cleared. Returns the plot floor height.
  */
-export function preparePlot(chunk: ChunkData, centreX: number, centreZ: number, query: StructureTerrainQuery): number {
+export function preparePlot(
+  chunk: ChunkData,
+  centreX: number,
+  centreZ: number,
+  query: StructureTerrainQuery,
+  minBase = 0,
+): number {
   const reach = HOUSE_HALF + PLOT_PAD;
-  let base = 0;
+  let base = minBase;
   for (let dz = -reach; dz <= reach; dz += 1) {
     for (let dx = -reach; dx <= reach; dx += 1) {
       base = Math.max(base, query.sample(centreX + dx, centreZ + dz).height);
@@ -150,6 +156,13 @@ export function buildHouse(chunk: ChunkData, x: number, base: number, z: number,
     put(chunk, x + side * 2, base + 2, backZ, BlockIds.glass);
     put(chunk, x + side * half, base + 2, z, BlockIds.planks);
   }
+
+  // Interior: one room with a bed, a chest and a lit torch. Everything stands
+  // on the plank floor, and the first roof layer above is the ceiling.
+  const back = z - facing * 2;
+  put(chunk, x - 2, base + 1, back, BlockIds.bed);
+  put(chunk, x + 2, base + 1, back, BlockIds.chest);
+  put(chunk, x - 2, base + 1, z + facing * 2, BlockIds.torch);
 
   // Gable roof along X: each layer is narrower in Z and rests on the one below.
   const roofBase = base + HOUSE_WALL_HEIGHT + 1;
