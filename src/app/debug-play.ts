@@ -1,0 +1,148 @@
+/**
+ * Item, crafting and action probes. Each one uses the same code path the real
+ * input and UI use: the frame loop mines and places, the result button crafts.
+ */
+
+import { CHUNK_HEIGHT, Events, type ItemId, type QualityPreset } from '../contracts';
+import { makeStack } from '../game/items';
+import { saveSize } from '../game/save';
+import type { AppView, DebugApi } from './debug-api';
+
+type PlayProbes = Pick<
+  DebugApi,
+  | 'setInventory'
+  | 'openInventory'
+  | 'setCrafting'
+  | 'inventorySummary'
+  | 'inventorySlots'
+  | 'inventoryCount'
+  | 'breakBurst'
+  | 'mine'
+  | 'setMining'
+  | 'place'
+  | 'craft'
+  | 'save'
+  | 'setTime'
+  | 'preset'
+  | 'settle'
+  | 'findBlocks'
+>;
+
+export function createPlayProbes(view: AppView): PlayProbes {
+  return {
+    setInventory: (stacks) => {
+      const model = view.inventoryModel;
+      model.slots.fill(null);
+      stacks.slice(0, model.slots.length).forEach((entry, index) => {
+        if (entry) model.slots[index] = makeStack(entry.itemId, entry.count);
+      });
+      view.syncHotbar();
+      return true;
+    },
+    openInventory: (open, size = 2) => {
+      if (!open) {
+        if (view.inventoryOpen) view.closeInventory();
+        return false;
+      }
+      if (view.inventoryOpen) view.closeInventory();
+      view.openInventory(size);
+      return view.inventoryOpen;
+    },
+    setCrafting: (items) => {
+      const inventoryView = view.inventory;
+      if (!inventoryView) return false;
+      inventoryView.setCrafting(
+        items.map((entry) =>
+          entry ? { itemId: entry.itemId as ItemId, count: entry.count } : null,
+        ),
+      );
+      return true;
+    },
+    inventorySummary: () => {
+      const stacks = view.inventoryModel.slots.filter((stack) => stack !== null);
+      return {
+        slots: view.inventoryModel.slots.length,
+        filled: stacks.length,
+        kinds: new Set(stacks.map((stack) => stack?.itemId)).size,
+      };
+    },
+    inventorySlots: () => view.inventoryModel.slots.map((stack) => stack?.itemId ?? null),
+    inventoryCount: (itemId) => view.inventoryModel.count(itemId),
+    breakBurst: (name, x, y, z) => {
+      const definition = view.registry.byName(name);
+      if (!definition) return false;
+      view.events.emit(Events.BlockBroken, { blockId: definition.id, position: { x, y, z } });
+      return true;
+    },
+    mine: async (milliseconds = 900) => {
+      if (!view.player) return false;
+      if (view.inventoryOpen) view.closeInventory();
+      view.mining = true;
+      await new Promise((resolve) => window.setTimeout(resolve, milliseconds));
+      view.mining = false;
+      return true;
+    },
+    setMining: (on) => {
+      if (!view.player) return false;
+      if (on && view.inventoryOpen) view.closeInventory();
+      view.mining = on;
+      return view.mining === on;
+    },
+    place: () => {
+      if (!view.player || view.inventoryOpen) return false;
+      view.placeQueued = true;
+      return true;
+    },
+    craft: () => {
+      const button = document.querySelector<HTMLButtonElement>('.vf-craft__result');
+      if (!button || !button.classList.contains('is-ready')) return false;
+      button.click();
+      return true;
+    },
+    save: async () => {
+      await view.saveNow();
+      return saveSize();
+    },
+    setTime: (hours) => {
+      view.timeOfDay = (((hours / 24) % 1) + 1) % 1;
+      view.state.timeOfDay = view.timeOfDay;
+      return view.timeOfDay;
+    },
+    preset: (name) => {
+      view.renderer.setQualityPreset(name as QualityPreset);
+      return name;
+    },
+    settle: async (x, z, radius = 2) => {
+      const manager = view.manager;
+      if (!manager) return false;
+      await manager.ensureReady(x, z, radius, () => undefined);
+      manager.update(x, z);
+      return true;
+    },
+    findBlocks: (names, centreX, centreZ, radius) => {
+      const manager = view.manager;
+      if (!manager) return [];
+      const wanted = new Map<number, string>();
+      for (let id = 1; id < 64; id += 1) {
+        const definition = view.registry.get(id);
+        if (definition && names.includes(definition.name)) wanted.set(id, definition.name);
+      }
+      const hits: Array<{ name: string; x: number; y: number; z: number }> = [];
+      const cx = Math.floor(centreX);
+      const cz = Math.floor(centreZ);
+      for (let dz = -radius; dz <= radius; dz += 1) {
+        for (let dx = -radius; dx <= radius; dx += 1) {
+          const x = cx + dx;
+          const z = cz + dz;
+          const surface = manager.surfaceY(x, z);
+          const top = Math.min(CHUNK_HEIGHT - 1, surface + 24);
+          for (let y = Math.max(1, surface - 2); y <= top; y += 1) {
+            const name = wanted.get(manager.getBlock(x, y, z));
+            if (name) hits.push({ name, x, y, z });
+          }
+        }
+      }
+      return hits;
+    },
+  };
+}
