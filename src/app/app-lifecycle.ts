@@ -33,7 +33,9 @@ export abstract class AppLifecycle extends AppScreens {
     this.state.settings.musicVolume ??= 0.55;
     this.state.settings.sfxVolume ??= 0.85;
     this.state.settings.masterMuted ??= false;
-    this.inputMode = this.state.settings.inputMode ?? detectInputMode();
+    const touchPref = this.touchPreference() ?? detectInputMode() === 'touch';
+    this.setTouchPreference(touchPref);
+    this.inputMode = touchPref ? 'touch' : (this.state.settings.inputMode ?? detectInputMode());
     this.state.settings.inputMode = this.inputMode;
 
     // Block art: the pack is the default look, the handcrafted atlas a fallback.
