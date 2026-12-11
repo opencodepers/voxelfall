@@ -3,6 +3,7 @@
  */
 
 import { Events, type ToolKind } from '../contracts';
+import { audio } from '../audio/audio';
 import { itemName, toolForItem } from '../game/items';
 import { profileFor, type ToolProfile } from '../game/tools';
 import type { GridSize } from '../game/crafting-grid';
@@ -126,6 +127,7 @@ export abstract class AppInventory extends AppInput {
         this.saveSoon();
       },
       onMessage: (text) => this.hud?.showNotice(text),
+      onSound: (kind) => (kind === 'chime' ? audio.chime() : audio.uiClick()),
       onClose: () => this.closeInventory(),
     });
     this.uiRoot.append(this.inventory.element);

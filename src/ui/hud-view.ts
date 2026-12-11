@@ -79,7 +79,7 @@ export class HudView {
       <div class="vf-hud__held" data-held hidden><img alt="" draggable="false" /></div>
       <div class="vf-hud__notice" role="status" aria-live="polite"></div>
       <div data-hotbar></div>
-      <p class="vf-hud__hint">WASD move · Shift sprint · Ctrl sneak · double-Space fly<br />LMB mine · RMB place · T next slot · E inventory · O graphics · wheel hotbar</p>
+      <p class="vf-hud__hint">WASD move · Shift sprint · Ctrl sneak · double-Space fly<br />LMB mine · RMB place · T next slot · E inventory · M mute · O graphics · wheel hotbar</p>
     `;
 
     const hotbarHost = element.querySelector<HTMLElement>('[data-hotbar]');
