@@ -4,6 +4,7 @@
  */
 
 import type { BlockRegistry, CameraFrame, Vec3 } from '../contracts';
+import { PlayerFeel } from './feel';
 
 export interface PlayerWorld {
   getBlock(x: number, y: number, z: number): number;
@@ -42,7 +43,8 @@ export class Player {
   sneaking = false;
   inWater = false;
   onGround = false;
-  private bobPhase = 0;
+  readonly feel = new PlayerFeel();
+  private coyote = 0;
   private fov: number;
   private readonly baseFov: number;
   private world: PlayerWorld;
@@ -103,6 +105,8 @@ export class Player {
       this.isLiquidAt(this.position.x, this.position.y + 1.1, this.position.z);
 
     const wasOnGround = this.onGround;
+    if (wasOnGround) this.coyote = 0.12;
+    else this.coyote = Math.max(0, this.coyote - dt);
     this.sneaking = input.sneak && !this.flying;
     this.sprinting = input.sprint && input.forward && !this.sneaking && !this.flying;
 
@@ -154,8 +158,9 @@ export class Player {
     } else {
       this.velocity.y -= GRAVITY * dt;
       this.velocity.y = Math.max(this.velocity.y, -55);
-      if (input.jump && wasOnGround) {
+      if (input.jump && (wasOnGround || this.coyote > 0)) {
         this.velocity.y = JUMP_SPEED;
+        this.coyote = 0;
       }
     }
 
@@ -178,20 +183,15 @@ export class Player {
       this.onGround = this.isSolidAt(this.position.x, this.position.y - 0.08, this.position.z);
     }
 
-    if (this.onGround && wishLength > 0) {
-      this.bobPhase += dt * (this.sprinting ? 13 : 9);
-    } else {
-      this.bobPhase += dt * 2;
-    }
-
     const targetFov = this.baseFov + (this.sprinting ? 6 : 0) + (this.flying ? 2 : 0);
     this.fov += (targetFov - this.fov) * Math.min(1, dt * 8);
   }
 
   camera(): CameraFrame {
-    const eye = this.position.y + (this.sneaking ? EYE_HEIGHT - 0.25 : EYE_HEIGHT);
-    const bob = this.onGround && !this.flying ? Math.sin(this.bobPhase) * 0.045 : 0;
-    const sway = this.onGround && !this.flying ? Math.cos(this.bobPhase * 0.5) * 0.025 : 0;
+    const view = this.feel.view();
+    const eye = this.position.y + (this.sneaking ? EYE_HEIGHT - 0.30 : EYE_HEIGHT) - view.dip;
+    const bob = this.onGround && !this.flying ? view.bob : 0;
+    const sway = this.onGround && !this.flying ? view.sway : 0;
     const cos = Math.cos(this.yaw);
     const sin = Math.sin(this.yaw);
     const pitch = this.pitch;
@@ -217,7 +217,7 @@ export class Player {
   eyePosition(): Vec3 {
     return {
       x: this.position.x,
-      y: this.position.y + (this.sneaking ? EYE_HEIGHT - 0.25 : EYE_HEIGHT),
+      y: this.position.y + (this.sneaking ? EYE_HEIGHT - 0.30 : EYE_HEIGHT),
       z: this.position.z,
     };
   }

@@ -6,6 +6,9 @@ import { Events } from '../contracts';
 import { AppPersist } from './app-persist';
 
 export abstract class AppInput extends AppPersist {
+  protected sprintLatch = false;
+  private lastForwardTap = 0;
+
   protected readonly onResize = (): void => {
     const width = window.innerWidth;
     const height = window.innerHeight;
@@ -109,15 +112,22 @@ export abstract class AppInput extends AppPersist {
     const slot = Number.parseInt(event.key, 10);
     if (slot >= 1 && slot <= 9) this.selectSlot(slot - 1);
 
+    if (event.code === 'KeyW' && !event.repeat) {
+      if (event.timeStamp - this.lastForwardTap < 300) this.sprintLatch = true;
+      this.lastForwardTap = event.timeStamp;
+    }
+
     this.keys.add(event.code);
   };
 
   protected readonly onKeyUp = (event: KeyboardEvent): void => {
+    if (event.code === 'KeyW') this.sprintLatch = false;
     this.keys.delete(event.code);
   };
 
   protected readonly onBlur = (): void => {
     this.keys.clear();
+    this.sprintLatch = false;
     this.jumpBuffered = false;
     this.mining = false;
     this.touchMining = false;
