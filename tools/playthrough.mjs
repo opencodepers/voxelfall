@@ -29,6 +29,7 @@ import {
   stepSave,
   stepTorch,
 } from './playthrough/place-steps.mjs';
+import { stepTrade } from './playthrough/trade-steps.mjs';
 
 const port = 4198;
 const server = await startServer(port);
@@ -59,6 +60,7 @@ try {
   await step('torch', () => stepTorch(page));
   const save = await step('save', () => stepSave(page, { tableCell }));
   await step('reload', () => stepReload(page, { tableCell, log, stone, save }));
+  await step('trade with a villager', () => stepTrade(page));
 
   console.log(`\nPlay-through passed: ${passed.join(' | ')}.`);
   console.log('Screenshots: shots/playthrough/');
