@@ -34,6 +34,7 @@ type PlayProbes = Pick<
   | 'setWeather'
   | 'preset'
   | 'settle'
+  | 'waitBuilt'
   | 'findBlocks'
 >;
 
@@ -160,6 +161,25 @@ export function createPlayProbes(view: AppView): PlayProbes {
       await manager.ensureReady(x, z, radius, () => undefined);
       manager.update(x, z);
       return true;
+    },
+    waitBuilt: async (x, z, timeoutMs = 120000) => {
+      const manager = view.manager;
+      if (!manager) throw new Error('waitBuilt: no chunk manager');
+      const cx = Math.floor(x / 16);
+      const cz = Math.floor(z / 16);
+      const started = Date.now();
+      for (;;) {
+        if (manager.isChunkLoaded(x, z)) {
+          return { x: cx, z: cz, loaded: manager.stats.loaded, ms: Date.now() - started };
+        }
+        if (Date.now() - started > timeoutMs) {
+          throw new Error(
+            `waitBuilt: chunk ${cx},${cz} not built after ${timeoutMs} ms ` +
+              `(loaded ${manager.stats.loaded}, rendered ${manager.stats.rendered})`,
+          );
+        }
+        await new Promise((done) => window.setTimeout(done, 100));
+      }
     },
     findBlocks: (names, centreX, centreZ, radius) => {
       const manager = view.manager;
