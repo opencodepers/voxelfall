@@ -6,6 +6,7 @@
 import { CHUNK_SIZE, type ChunkData } from '../contracts';
 import { BlockIds, SEA_LEVEL } from './blocks';
 import { createChunkData, getLocalBlock, recomputeHeightmap, setLocalBlock } from './chunk';
+import { addBoulders, rockBlock } from './terrain-boulders';
 import { addStage, benchEnabled, mark, recordColumn } from './chunk-bench';
 import { isCave, isRavine } from './terrain-caves';
 import { sampleTerrain } from './terrain-height';
@@ -59,6 +60,8 @@ function subBlock(biome: Biome): number {
 
 export function generateChunk(seed: number, cx: number, cy: number, cz: number): ChunkData {
   const chunk = createChunkData(cx, cy, cz);
+  // The row behind this one, so a step along Z is seen as well as along X.
+  const previousRow = new Int16Array(CHUNK_SIZE).fill(-1);
 
   for (let localZ = 0; localZ < CHUNK_SIZE; localZ += 1) {
     let previousHeight = -1;
@@ -68,10 +71,16 @@ export function generateChunk(seed: number, cx: number, cy: number, cz: number):
       const columnStart = mark();
       const sample = sampleTerrain(seed, worldX, worldZ);
       const height = sample.height;
-      const slope = previousHeight < 0 ? 0 : Math.abs(height - previousHeight);
+      const behind = previousRow[localX];
+      previousRow[localX] = height;
+      const stepX = previousHeight < 0 ? 0 : Math.abs(height - previousHeight);
+      const stepZ = behind < 0 ? 0 : Math.abs(height - behind);
+      const slope = Math.max(stepX, stepZ);
       previousHeight = height;
-      const top = topBlock(sample.biome, height, seed, worldX, worldZ, slope);
-      const sub = subBlock(sample.biome);
+      // A steep face is exposed rock: no grass and no dirt on a wall.
+      const face = slope >= 3;
+      const top = face ? rockBlock(height, seed, worldX, worldZ) : topBlock(sample.biome, height, seed, worldX, worldZ, slope);
+      const sub = face ? BlockIds.stone : subBlock(sample.biome);
       const ravine = isRavine(seed, worldX, worldZ) && height > SEA_LEVEL + 2;
       addStage('height', columnStart);
 
@@ -126,6 +135,7 @@ export function generateChunk(seed: number, cx: number, cy: number, cz: number):
   const treeStart = mark();
   addTrees(chunk, seed, (x, z) => siteCoversPoint(seed, structureQuery, x, z, 5));
   addStage('trees', treeStart);
+  addBoulders(chunk, seed);
   const flowerStart = mark();
 
   // Flowers and grass clumps on open meadow and cherry ground. Each one sits
