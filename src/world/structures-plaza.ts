@@ -11,6 +11,8 @@ import { lantern, put } from './structures-build';
 export const PLAZA_FIRE = { x: -3, z: 3 } as const;
 /** Well centre, relative to the village centre. */
 export const PLAZA_WELL = { x: 3, z: -3 } as const;
+/** The message board post, relative to the village centre. */
+export const PLAZA_BOARD = { x: 3, z: 3 } as const;
 
 /** The eight stones around the fire. */
 const RING: readonly (readonly [number, number])[] = [
@@ -46,9 +48,21 @@ export function buildWell(chunk: ChunkData, x: number, base: number, z: number):
   }
 }
 
-/** The campfire, the well and a lantern on a post beside the well. */
+/**
+ * A message board: a timber post with a two block wide plank panel at eye
+ * height. The three lines are drawn on a plane in front of the panel.
+ */
+export function buildBoard(chunk: ChunkData, x: number, base: number, z: number): void {
+  put(chunk, x, base + 1, z, BlockIds.timber);
+  put(chunk, x, base + 2, z, BlockIds.timber);
+  put(chunk, x, base + 3, z, BlockIds.planks);
+  put(chunk, x + 1, base + 3, z, BlockIds.planks);
+}
+
+/** The campfire, the well, a lantern on a post beside the well and the board. */
 export function buildPlazaLife(chunk: ChunkData, siteX: number, plazaY: number, siteZ: number): void {
   buildCampfire(chunk, siteX + PLAZA_FIRE.x, plazaY, siteZ + PLAZA_FIRE.z);
   buildWell(chunk, siteX + PLAZA_WELL.x, plazaY, siteZ + PLAZA_WELL.z);
   lantern(chunk, siteX + PLAZA_WELL.x + 2, plazaY, siteZ + PLAZA_WELL.z);
+  buildBoard(chunk, siteX + PLAZA_BOARD.x, plazaY, siteZ + PLAZA_BOARD.z);
 }
