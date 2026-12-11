@@ -292,7 +292,7 @@ const craftingTable = cube(
   BlockIds.craftingTable,
   'crafting_table',
   'Crafting table',
-  { east: 'timber', west: 'timber', north: 'timber', south: 'timber', up: 'planks', down: 'planks' },
+  { east: 'bark', west: 'bark', north: 'bark', south: 'bark', up: 'planks', down: 'planks' },
   { hardness: 1.1, tool: 'axe', sound: 'wood' },
 );
 
