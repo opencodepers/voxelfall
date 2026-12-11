@@ -41,6 +41,8 @@ export const BlockIds = {
   sandstone: 24,
   cactus: 25,
   wildflowers: 26,
+  craftingTable: 27,
+  chest: 28,
 } as const;
 
 export const SEA_LEVEL = 26;
@@ -286,6 +288,22 @@ const wildflowers = cube(BlockIds.wildflowers, 'wildflowers', 'Wildflowers', all
   sound: 'soft',
 });
 
+const craftingTable = cube(
+  BlockIds.craftingTable,
+  'crafting_table',
+  'Crafting table',
+  { east: 'timber', west: 'timber', north: 'timber', south: 'timber', up: 'planks', down: 'planks' },
+  { hardness: 1.1, tool: 'axe', sound: 'wood' },
+);
+
+const chest = cube(
+  BlockIds.chest,
+  'chest',
+  'Chest',
+  { east: 'bark', west: 'bark', north: 'bark', south: 'bark', up: 'planks', down: 'planks' },
+  { hardness: 1.2, tool: 'axe', sound: 'wood' },
+);
+
 export const DEFAULT_BLOCKS: readonly BlockDefinition[] = [
   loam,
   meadow,
@@ -313,6 +331,8 @@ export const DEFAULT_BLOCKS: readonly BlockDefinition[] = [
   sandstone,
   cactus,
   wildflowers,
+  craftingTable,
+  chest,
 ];
 
 export const DEFAULT_HOTBAR: readonly BlockId[] = [

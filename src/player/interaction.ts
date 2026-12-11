@@ -11,6 +11,7 @@ import {
   type BlockSelection,
   type Vec3,
 } from '../contracts';
+import { miningSeconds, type ToolProfile } from '../game/tools';
 import { raycastVoxel, type RayHit } from './raycast';
 
 export type ToolMode = 'hand' | 'pick' | 'axe' | 'shovel' | 'shears';
@@ -34,6 +35,7 @@ export interface InteractionPlayerBounds {
 
 export class BlockInteraction {
   tool: ToolMode = 'hand';
+  tier = 0;
   private hit: RayHit | null = null;
   private progress = 0;
   private progressBlock = '';
@@ -78,7 +80,7 @@ export class BlockInteraction {
       this.progressBlock = key;
     }
 
-    this.progress += dt / miningTime(definition, this.tool);
+    this.progress += dt / miningTime(definition, { kind: this.tool, tier: this.tier });
     if (this.progress >= 1) {
       const broken = this.world.setBlock(this.hit.block.x, this.hit.block.y, this.hit.block.z, 0);
       if (broken) this.onChange('break', definition.id, this.hit.block);
@@ -137,13 +139,10 @@ export class BlockInteraction {
   }
 }
 
-export function miningTime(definition: BlockDefinition, tool: ToolMode): number {
-  if (definition.hardness < 0) return Infinity;
-  let multiplier = 1.3;
-  if (tool === definition.tool) multiplier = 0.42;
-  else if (tool === 'hand') multiplier = 1.25;
-  else multiplier = 1.9;
-  return Math.max(0.08, definition.hardness * multiplier);
+export function miningTime(definition: BlockDefinition, tool: ToolMode | ToolProfile | null): number {
+  const profile: ToolProfile | null =
+    tool === null ? null : typeof tool === 'string' ? { kind: tool, tier: 0 } : tool;
+  return Math.max(0.08, miningSeconds(definition, profile));
 }
 
 function intersectsPlayer(cell: Vec3, bounds: InteractionPlayerBounds): boolean {
