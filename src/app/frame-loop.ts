@@ -1,9 +1,5 @@
 /**
  * Frame loop: the per-frame update and draw order.
- *
- * Input is applied, the player moves, chunks stream, the simulation ticks,
- * shadows and the scene are drawn, then the HUD is refreshed. Everything it
- * touches comes from the shell it extends, so no state lives here.
  */
 
 import { audio, type AmbientScene } from '../audio/audio';
@@ -15,7 +11,6 @@ import { updateLife } from './frame-life';
 
 export abstract class FrameLoop extends FrameHud {
   private wasGrounded = true;
-
   protected readonly stepFrame = (now: number): void => {
     if (this.disposed) return;
 
@@ -23,15 +18,9 @@ export abstract class FrameLoop extends FrameHud {
     this.lastFrame = now;
     this.elapsed += dt;
 
-    // Read the radius from the current preset every frame, so no caller can
-    // leave it stale. The manager streams the ring that differs.
     this.syncStreamRadius();
 
     if (this.qualityLock) {
-      // A capture holds one preset: no stepping, so the picture is the same
-      // from the first frame to the last.
-      // Wait for the player: the render distance can only be set once the
-      // chunk manager is streaming a playable world.
       if (!this.qualityLockApplied && this.player) {
         this.qualityLockApplied = true;
         this.applyAutoQuality(this.qualityLock);
@@ -55,6 +44,20 @@ export abstract class FrameLoop extends FrameHud {
     const interaction = this.interaction;
     const manager = this.manager;
     if (!player || !interaction || !manager) return;
+
+    if (this.state.mode === 'paused') {
+      // Pause freezes the world: no time, life, mining, save clock or streaming.
+      this.renderer.renderFrame({
+        dt: 0,
+        elapsed: this.elapsed,
+        camera: player.camera(),
+        timeOfDay: this.timeOfDay,
+        underwater: false,
+        cherryBlossom: this.currentBiome === 'cherry',
+      });
+      this.canvas.style.transform = '';
+      return;
+    }
 
     const active = this.state.mode === 'playing' && !this.inventoryOpen;
     audio.beginFrame();
@@ -192,7 +195,7 @@ export abstract class FrameLoop extends FrameHud {
     }
 
     this.saveTimer += dt;
-    if (this.saveTimer >= 30) {
+    if (this.saveTimer >= 60) {
       this.saveTimer = 0;
       void this.saveNow();
     }
