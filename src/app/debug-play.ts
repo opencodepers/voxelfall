@@ -5,6 +5,7 @@
 
 import { CHUNK_HEIGHT, Events, type ItemId, type QualityPreset } from '../contracts';
 import { makeStack } from '../game/items';
+import { BOARD_LINES } from '../game/village-trade';
 import { weather, type WeatherState } from '../game/weather';
 import { saveSize } from '../game/save';
 import type { AppView, DebugApi } from './debug-api';
@@ -23,6 +24,12 @@ type PlayProbes = Pick<
   | 'place'
   | 'craft'
   | 'save'
+  | 'talk'
+  | 'tradeYes'
+  | 'panel'
+  | 'closePanel'
+  | 'tradeState'
+  | 'boardLines'
   | 'setTime'
   | 'setWeather'
   | 'preset'
@@ -105,6 +112,35 @@ export function createPlayProbes(view: AppView): PlayProbes {
       await view.saveNow();
       return saveSize();
     },
+    talk: () => {
+      // The real key path: the same handler a player's E press reaches.
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' }));
+      return Boolean(document.querySelector('.vf-offer'));
+    },
+    tradeYes: () => {
+      const button = document.querySelector<HTMLButtonElement>('[data-action="offer-yes"]');
+      if (!button || button.disabled) return false;
+      button.click();
+      return true;
+    },
+    panel: () => {
+      const element = document.querySelector('.vf-offer');
+      if (!element) return null;
+      const yes = element.querySelector<HTMLButtonElement>('[data-action="offer-yes"]');
+      return {
+        title: element.querySelector('.vf-offer__head')?.textContent?.trim() ?? '',
+        message: element.querySelector('[data-offer-message]')?.textContent?.trim() ?? '',
+        canTrade: Boolean(yes && !yes.disabled),
+      };
+    },
+    closePanel: () => {
+      const button = document.querySelector<HTMLButtonElement>('[data-action="offer-close"]');
+      if (!button) return false;
+      button.click();
+      return true;
+    },
+    tradeState: () => view.tradeState(),
+    boardLines: () => [...BOARD_LINES],
     setTime: (hours) => {
       view.timeOfDay = (((hours / 24) % 1) + 1) % 1;
       view.state.timeOfDay = view.timeOfDay;

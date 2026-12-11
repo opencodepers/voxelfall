@@ -8,7 +8,9 @@
 
 import type { BlockId, GameSettings, InventoryState, ItemStack, Vec3 } from '../contracts';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
+/** Version 2 has no trade fields; it still loads and is upgraded on save. */
+const ACCEPTED_VERSIONS: readonly number[] = [2, 3];
 const SAVE_KEY = 'voxelfall:world:v2';
 const SETTINGS_KEY = 'voxelfall:settings:v1';
 
@@ -32,6 +34,10 @@ export interface WorldSave {
   edits: Array<[EditKey, BlockId]>;
   inventory: InventoryState;
   animals: AnimalSave[];
+  /** Trades done per villager. Missing in a version 2 save. */
+  trades?: number[];
+  /** True once the house chest gift is taken. Missing in a version 2 save. */
+  chestOpened?: boolean;
   savedAt: number;
 }
 
@@ -90,10 +96,16 @@ function isAnimal(value: unknown): value is AnimalSave {
   );
 }
 
+function isTradeCounts(value: unknown): boolean {
+  return Array.isArray(value) && value.every((entry) => isInteger(entry, 0, 99));
+}
+
 function isWorldSave(value: unknown): value is WorldSave {
   return (
     isRecord(value) &&
-    value['version'] === SAVE_VERSION &&
+    ACCEPTED_VERSIONS.includes(value['version'] as number) &&
+    (value['trades'] === undefined || isTradeCounts(value['trades'])) &&
+    (value['chestOpened'] === undefined || typeof value['chestOpened'] === 'boolean') &&
     typeof value['name'] === 'string' &&
     isInteger(value['seed'], 0, 0xffffffff) &&
     isRecord(value['player']) &&
