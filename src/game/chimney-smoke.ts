@@ -1,7 +1,7 @@
 /**
  * Chimney smoke: a column of warm-grey puffs from every village chimney near
- * the player. Five puffs stack per puff, the rise is slow, and a light wind
- * leans the column so it reads from the plaza.
+ * the player. Eight puffs stack per puff, the rise is slow, and the wind leans
+ * the column so it reads from the plaza.
  *
  * The scan is rare, the pool is capped, and the emitter only needs a block
  * reader, so the village checker can run it without a browser.
@@ -13,9 +13,9 @@ import type { ParticlePool, ParticleSpot } from './particles';
 /** The block a chimney column ends in; the smoke starts just above it. */
 export const CHIMNEY_BLOCK: number = BlockIds.chimney;
 /** Puff cube edge in metres. The old value was 0.3; this must stay above it. */
-export const SMOKE_SIZE = 0.9;
+export const SMOKE_SIZE = 1.05;
 /** Puffs stacked per puff, so a column reads at distance. */
-export const SMOKE_PER_PUFF = 5;
+export const SMOKE_PER_PUFF = 8;
 /** Upward speed in metres per second, slow on purpose. */
 export const SMOKE_RISE = 0.35;
 /** Sideways lean, so the wind moves the column. */
@@ -61,7 +61,7 @@ export class ChimneySmoke {
   private lastX = Number.NaN;
   private lastZ = Number.NaN;
 
-  update(dt: number, particles: ParticlePool, get: BlockAt, x: number, y: number, z: number): void {
+  update(dt: number, particles: ParticlePool, get: BlockAt, x: number, y: number, z: number, wind = 0.5): void {
     this.scanIn -= dt;
     const moved = Math.hypot(x - this.lastX, z - this.lastZ);
     if (this.scanIn <= 0 || !(moved < MOVE_EVERY)) {
@@ -76,7 +76,7 @@ export class ChimneySmoke {
     for (const top of this.tops) {
       // Always start above the chimney block itself: smoke never enters the room.
       for (let stack = 0; stack < SMOKE_PER_PUFF; stack += 1) {
-        particles.smoke({ x: top.x, y: top.y + stack * 0.35, z: top.z });
+        particles.smoke({ x: top.x, y: top.y + stack * 0.3, z: top.z }, wind);
       }
     }
   }

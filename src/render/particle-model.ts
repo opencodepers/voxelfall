@@ -1,21 +1,48 @@
 /**
- * One small cube for a dust, splash, smoke or glow particle. The colour comes
- * from the palette key in the particle kind, so the pool stays free of Three.
+ * One small cube for a dust, splash, smoke, glow, rain or puddle particle. The
+ * colour comes from the palette key in the particle kind, so the pool stays
+ * free of Three.
+ *
+ * The renderer passes the kind without its `particle:` prefix, so the keys here
+ * are bare names: 'fog', 'rain', 'puddle'.
  */
 
 import * as THREE from 'three';
 import { PALETTE, type PaletteKey } from '../art/palette';
 import { SMOKE_SIZE } from '../game/chimney-smoke';
 
+/** Particle kind to palette key. A kind with no entry falls back to paper. */
+const KIND_COLOUR: Record<string, PaletteKey> = {
+  grass: 'grass',
+  sand: 'sand',
+  bark: 'bark',
+  snow: 'snow',
+  crystal: 'crystal',
+  stone: 'stone',
+  soil: 'soil',
+  fog: 'fog',
+  sunGold: 'sunGold',
+  rain: 'steel',
+  puddle: 'water',
+  paper: 'paper',
+};
+
 export function createParticleModel(key: string): THREE.Group {
-  const colour = key in PALETTE ? PALETTE[key as PaletteKey] : PALETTE.paper;
+  const colour = PALETTE[KIND_COLOUR[key] ?? 'paper'];
   const group = new THREE.Group();
-  // Smoke is a soft puff and warm light is a small mote; chips stay tiny.
-  const size = key === 'particle:fog' ? SMOKE_SIZE : key === 'particle:sunGold' ? 0.2 : 0.12;
   const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(size, size, size),
+    new THREE.BoxGeometry(...sizeFor(key)),
     new THREE.MeshBasicMaterial({ color: new THREE.Color(colour) }),
   );
   group.add(mesh);
   return group;
+}
+
+/** Rain is a thin tall streak, a puddle is a flat plate, smoke is a puff. */
+function sizeFor(key: string): [number, number, number] {
+  if (key === 'fog') return [SMOKE_SIZE, SMOKE_SIZE, SMOKE_SIZE];
+  if (key === 'rain') return [0.06, 1.2, 0.06];
+  if (key === 'puddle') return [1, 0.03, 1];
+  if (key === 'sunGold') return [0.2, 0.2, 0.2];
+  return [0.12, 0.12, 0.12];
 }
