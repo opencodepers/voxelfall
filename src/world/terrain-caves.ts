@@ -14,9 +14,9 @@ import { findSpawn } from './terrain-spawn';
 /** Band half-width: 0.075 gives two to four blocks across, depending on slope. */
 const TUNNEL = 0.075;
 /** At most this many mouths a world. */
-const MOUTH_MAX = 40;
+const MOUTH_MAX = 60;
 /** Mouths are at least this many blocks apart. */
-const MOUTH_STEP = 30;
+const MOUTH_STEP = 20;
 
 interface Gate {
   x: number;
@@ -49,12 +49,12 @@ function nearWater(seed: number, x: number, z: number): boolean {
 }
 
 /**
- * A surface mouth is rare and on a steep hillside only: forty a world at most,
- * one per thirty-block cell, so a player can find one by walking but the hill
+ * A surface mouth is rare and on a steep hillside only: sixty a world at most,
+ * one per twenty-block cell, so a player can find one by walking but the hill
  * does not fill with holes.
  */
 export function caveMouthAllowed(seed: number, x: number, z: number, slope: number): boolean {
-  if (slope < 2) return false;
+  if (slope < 3) return false;
   let cells = mouths.get(seed);
   if (!cells) {
     cells = new Set<string>();
