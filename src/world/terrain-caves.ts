@@ -67,16 +67,21 @@ export function caveMouthAllowed(seed: number, x: number, z: number, slope: numb
   return true;
 }
 
-export function isCave(seed: number, x: number, y: number, z: number): boolean {
-  if (y < 3) return false;
-
+/**
+ * True where the ground must stay solid: the spawn skin and village ground,
+ * and the ground at and near every water channel. Ravines use this gate too.
+ */
+export function caveGateAllows(seed: number, x: number, y: number, z: number): boolean {
   const gate = gateFor(seed);
   const dx = x - gate.x;
   const dz = z - gate.z;
-  const nearSpawn = dx * dx + dz * dz < 60 * 60;
-  // The village sits around the spawn: keep its ground thick.
-  if (nearSpawn && y > gate.floor - 4) return false;
-  if (nearWater(seed, x, z)) return false;
+  if (dx * dx + dz * dz < 60 * 60 && y > gate.floor - 4) return false;
+  return !nearWater(seed, x, z);
+}
+
+export function isCave(seed: number, x: number, y: number, z: number): boolean {
+  if (y < 3) return false;
+  if (!caveGateAllows(seed, x, y, z)) return false;
 
   const n1 = value3(x * 0.043, y * 0.065, z * 0.043, seed + 201);
   const n2 = value3(x * 0.043, y * 0.065, z * 0.043, seed + 211);

@@ -27,7 +27,7 @@ const SEA_DIP = 18;
 /** Water beds sit two blocks under the sea, so the water is two blocks deep. */
 const BED = SEA_LEVEL - 2;
 /** Only the hillside cuts a cliff riser; the meadow keeps smooth grass. */
-const CLIFF_MOUNTAIN = 0.3;
+export const CLIFF_MOUNTAIN = 0.3;
 
 /**
  * Mountain strength, 0 on the valley floor and up to 1 on a crest. Two saddles

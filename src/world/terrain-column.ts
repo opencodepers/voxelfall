@@ -8,7 +8,7 @@ import { BlockIds, SEA_LEVEL } from './blocks';
 import { createChunkData, getLocalBlock, recomputeHeightmap, setLocalBlock } from './chunk';
 import { addBoulders, rockBlock } from './terrain-boulders';
 import { addStage, benchEnabled, mark, recordColumn } from './chunk-bench';
-import { isCave, isRavine } from './terrain-caves';
+import { caveGateAllows, isCave, isRavine } from './terrain-caves';
 import { sampleTerrain } from './terrain-height';
 import { hash2, hash3 } from './terrain-noise';
 import { addTrees } from './terrain-vegetation';
@@ -103,7 +103,8 @@ export function generateChunk(seed: number, cx: number, cy: number, cz: number):
         }
 
         if (y > 3 && y < height - 2) {
-          const carve = (ravine && y > height - 22) || isCave(seed, worldX, y, worldZ);
+          const cutRavine = ravine && y > height - 22 && caveGateAllows(seed, worldX, y, worldZ);
+          const carve = cutRavine || isCave(seed, worldX, y, worldZ);
           if (carve) block = BlockIds.air;
         }
         if (block === BlockIds.air && y <= 5) block = BlockIds.lava;

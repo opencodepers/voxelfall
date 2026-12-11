@@ -4,9 +4,14 @@
  *
  * Run: node tools/check/terrain.mjs
  *
+ * The cliff rule: a step of 2 to 6 blocks is allowed only at a cliff riser,
+ * where the mountain field is at least CLIFF_MOUNTAIN. Open ground allows a
+ * step of 1. A bigger step fails, wherever it is.
+ *
  * Per seed it prints:
  *   range    lowest and highest ground over a wide square
- *   step     biggest height change between two neighbouring blocks
+ *   risers   cliff steps found, and the biggest one
+ *   open     biggest step on open ground
  *   spawn    spawn height and biome, and the height of the ground around it
  */
 
@@ -26,7 +31,7 @@ await build({
   logLevel: 'warning',
 });
 
-const { findSpawn, sampleTerrain } = await import(`${bundlePath}?t=${Date.now()}`);
+const { findSpawn, sampleTerrain, CLIFF_MOUNTAIN } = await import(`${bundlePath}?t=${Date.now()}`);
 
 const SEEDS = [36657, 1, 2, 3];
 /** Wide square for the range, in blocks, sampled every RANGE_STEP blocks. */
@@ -34,8 +39,9 @@ const RANGE = 600;
 const RANGE_STEP = 8;
 /** Square around the spawn where every single block is compared with its neighbour. */
 const STEP_RADIUS = 120;
-
-const height = (seed, x, z) => sampleTerrain(seed, x, z).height;
+/** The cliff rule: the biggest allowed step at a riser, and on open ground. */
+const RISER_MAX = 6;
+const OPEN_MAX = 1;
 
 let failed = false;
 
@@ -48,25 +54,48 @@ for (const seed of SEEDS) {
   let high = -Infinity;
   for (let x = -RANGE; x <= RANGE; x += RANGE_STEP) {
     for (let z = -RANGE; z <= RANGE; z += RANGE_STEP) {
-      const h = height(seed, x, z);
+      const h = sampleTerrain(seed, x, z).height;
       if (h < low) low = h;
       if (h > high) high = h;
     }
   }
 
-  let step = 0;
-  let stepAt = '';
-  for (let x = sx - STEP_RADIUS; x <= sx + STEP_RADIUS; x += 1) {
-    for (let z = sz - STEP_RADIUS; z <= sz + STEP_RADIUS; z += 1) {
-      const h = height(seed, x, z);
-      for (const [dx, dz] of [
-        [1, 0],
-        [0, 1],
-      ]) {
-        const d = Math.abs(height(seed, x + dx, z + dz) - h);
-        if (d > step) {
-          step = d;
-          stepAt = `${x},${z}`;
+  // One sample per column, reused for both neighbours.
+  const side = STEP_RADIUS * 2 + 1;
+  const heights = new Int16Array(side * side);
+  const cliff = new Uint8Array(side * side);
+  for (let dz = 0; dz < side; dz += 1) {
+    for (let dx = 0; dx < side; dx += 1) {
+      const sample = sampleTerrain(seed, sx - STEP_RADIUS + dx, sz - STEP_RADIUS + dz);
+      const index = dz * side + dx;
+      heights[index] = sample.height;
+      cliff[index] = sample.mountain >= CLIFF_MOUNTAIN ? 1 : 0;
+    }
+  }
+
+  let risers = 0;
+  let riserMax = 0;
+  let openMax = 0;
+  let openAt = '';
+  for (let dz = 0; dz < side; dz += 1) {
+    for (let dx = 0; dx < side; dx += 1) {
+      const index = dz * side + dx;
+      const east = dx + 1 < side ? index + 1 : -1;
+      const south = dz + 1 < side ? index + side : -1;
+      for (const next of [east, south]) {
+        if (next < 0) continue;
+        const step = Math.abs(heights[index] - heights[next]);
+        if (step <= OPEN_MAX) continue;
+        if (cliff[index] || cliff[next]) {
+          risers += 1;
+          if (step > riserMax) riserMax = step;
+          if (step > RISER_MAX) failed = true;
+        } else {
+          if (step > openMax) {
+            openMax = step;
+            openAt = `${sx - STEP_RADIUS + dx},${sz - STEP_RADIUS + dz}`;
+          }
+          failed = true;
         }
       }
     }
@@ -77,18 +106,19 @@ for (const seed of SEEDS) {
   let nearHigh = -Infinity;
   for (let dx = -24; dx <= 24; dx += 4) {
     for (let dz = -24; dz <= 24; dz += 4) {
-      const h = height(seed, sx + dx, sz + dz);
+      const h = sampleTerrain(seed, sx + dx, sz + dz).height;
       if (h < nearLow) nearLow = h;
       if (h > nearHigh) nearHigh = h;
     }
   }
 
-  const spawnHeight = height(seed, sx, sz);
+  const spawnHeight = sampleTerrain(seed, sx, sz).height;
   const onFloor = spawnHeight >= 27 && spawnHeight <= 40;
-  if (!onFloor || step > 1) failed = true;
+  if (!onFloor) failed = true;
 
   console.log(
-    `seed ${seed}: range ${low}..${high} | step ${step} at ${stepAt} | ` +
+    `seed ${seed}: range ${low}..${high} | risers ${risers} max ${riserMax} | ` +
+      `open step ${openMax}${openMax > OPEN_MAX ? ` at ${openAt}` : ''} | ` +
       `spawn ${sx},${sz} h${spawnHeight} ${spawn.biome} | ground within 24: ${nearLow}..${nearHigh}` +
       `${onFloor ? '' : '  SPAWN OFF FLOOR'}`,
   );
