@@ -1,0 +1,173 @@
+/* Crafting grid, recipe list and the held item. */
+
+.vf-inventory__craft {
+  flex: 1 1 340px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vf-craft {
+  padding: 10px;
+  border: 1px solid var(--vf-color-line);
+  border-radius: var(--vf-radius);
+  background: color-mix(in srgb, var(--vf-color-slate) 45%, transparent);
+}
+
+.vf-craft__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--vf-color-chalk);
+}
+
+.vf-craft__head span + span {
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: var(--vf-color-text-dim);
+}
+
+.vf-craft__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.vf-craft__grid {
+  display: grid;
+  gap: 4px;
+}
+
+.vf-craft__cell,
+.vf-craft__result {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--vf-color-line);
+  border-radius: var(--vf-radius);
+  background: color-mix(in srgb, var(--vf-color-slate) 60%, transparent);
+  cursor: pointer;
+}
+
+.vf-craft__cell:hover,
+.vf-craft__result:hover {
+  border-color: var(--vf-color-mist);
+}
+
+.vf-craft__result {
+  width: 52px;
+  height: 52px;
+  border-color: var(--vf-color-mist);
+}
+
+.vf-craft__result.is-ready {
+  border-color: var(--vf-color-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--vf-color-accent) 55%, transparent);
+}
+
+.vf-craft__cell img,
+.vf-craft__result img {
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+.vf-craft__arrow {
+  font-size: 18px;
+  color: var(--vf-color-text-dim);
+}
+
+.vf-craft__count {
+  position: absolute;
+  right: 3px;
+  bottom: 1px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--vf-color-paper);
+  text-shadow: 0 1px 0 var(--vf-color-void);
+  pointer-events: none;
+}
+
+.vf-craft__hint {
+  min-height: 14px;
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: var(--vf-color-text-dim);
+}
+
+.vf-recipes {
+  padding: 10px;
+  border: 1px solid var(--vf-color-line);
+  border-radius: var(--vf-radius);
+  background: color-mix(in srgb, var(--vf-color-slate) 30%, transparent);
+}
+
+.vf-recipes__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vf-recipes__row {
+  display: grid;
+  grid-template-columns: 20px minmax(84px, auto) 1fr;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 0;
+  font-size: 10px;
+  color: var(--vf-color-chalk);
+}
+
+.vf-recipes__row + .vf-recipes__row {
+  border-top: 1px solid color-mix(in srgb, var(--vf-color-line) 55%, transparent);
+}
+
+.vf-recipes__row.is-locked {
+  opacity: 0.55;
+}
+
+.vf-recipes__row img {
+  width: 18px;
+  height: 18px;
+  image-rendering: pixelated;
+}
+
+.vf-recipes__note {
+  overflow: hidden;
+  text-align: right;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--vf-color-text-dim);
+}
+
+.vf-hud__held {
+  position: absolute;
+  right: 22px;
+  bottom: 84px;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: 1px solid var(--vf-color-line);
+  border-radius: var(--vf-radius);
+  background: color-mix(in srgb, var(--vf-color-slate) 55%, transparent);
+  pointer-events: none;
+}
+
+.vf-hud__held img {
+  width: 40px;
+  height: 40px;
+  image-rendering: pixelated;
+}
