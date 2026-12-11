@@ -1,8 +1,9 @@
 /**
  * Chunk streaming: the records, the worker jobs and the per-frame time slice.
  *
- * Uploads are nearest first and stop when the slice is spent, so a still camera
- * fills the ring fast and a moving one does not hitch.
+ * The load phase builds one ring list and keeps a fixed number of jobs in
+ * flight, handing a freed worker its next column at once. The playing frame
+ * still uses a time slice, so a move never hitches.
  */
 
 import { CHUNK_SIZE, type ChunkData, type Renderer } from '../contracts';
@@ -18,10 +19,10 @@ import {
   meshCandidates,
   neighboursOf,
   readyWithNeighbours,
+  ringCells,
   type ChunkRecord,
 } from './chunk-stream';
 import { enqueue, flushUploads, type UploadJob } from './chunk-upload';
-
 
 export interface StreamStats {
   loaded: number;
@@ -32,6 +33,8 @@ export interface StreamStats {
 
 /** Milliseconds of chunk work a normal frame may spend. */
 const FRAME_BUDGET_MS = 8;
+/** Jobs in flight per worker during the load phase. */
+const IN_FLIGHT_PER_WORKER = 3;
 
 export class ChunkStreamer {
   readonly records = new Map<string, ChunkRecord>();
@@ -45,10 +48,11 @@ export class ChunkStreamer {
   private overBudget = false;
   private centerX = 0;
   private centerZ = 0;
-  // Per-ring totals: worker time and upload time, so the leftover is waiting.
+  // Per-ring totals: worker time, upload time and hand-out time.
   private busyGenerate = 0;
   private busyMesh = 0;
   private busyUpload = 0;
+  private dispatchWait = 0;
   private columns = 0;
 
   constructor(
@@ -101,13 +105,13 @@ export class ChunkStreamer {
     this.prune(radius + 2);
     for (const cell of generateCandidates(this.records, this.centerX, this.centerZ, radius + 1)) {
       if (this.generatingCount >= this.maxGenerate) break;
-      this.startGenerate(cell.cx, cell.cz);
+      void this.startGenerate(cell.cx, cell.cz);
     }
     for (const cell of meshCandidates(this.records, this.centerX, this.centerZ, radius, (r) =>
       readyWithNeighbours(this.records, r),
     )) {
       if (this.meshingCount >= this.maxMesh) break;
-      this.startMesh(cell.record);
+      void this.startMesh(cell.record);
     }
 
     // A frame already over its slice uploads one chunk only, so a slow frame
@@ -136,7 +140,72 @@ export class ChunkStreamer {
     return countRing(radius);
   }
 
-  /** The load phase: the whole ring, built before the first playable frame. */
+  /**
+   * The load phase. One list, nearest first, drained through the pool with a
+   * fixed number of jobs in flight; every column key is counted once.
+   */
+  async buildRing(
+    worldX: number,
+    worldZ: number,
+    radius: number,
+    onProgress: (progress: number, ready: number, total: number) => void,
+  ): Promise<void> {
+    this.centerX = Math.floor(worldX / CHUNK_SIZE);
+    this.centerZ = Math.floor(worldZ / CHUNK_SIZE);
+    const cells = ringCells(this.centerX, this.centerZ, radius);
+    const total = cells.length;
+    this.columns = total;
+    this.busyGenerate = 0;
+    this.busyMesh = 0;
+    this.busyUpload = 0;
+    this.dispatchWait = 0;
+    const limit = Math.max(3, this.pool.workerCount * IN_FLIGHT_PER_WORKER);
+    let ready = 0;
+    onProgress(0, 0, total);
+
+    await this.drain(
+      cells.map((cell) => () => this.startGenerate(cell.cx, cell.cz)),
+      limit,
+    );
+    if (this.disposed) return;
+
+    await this.drain(
+      cells.map((cell) => () => {
+        const record = this.records.get(keyOf(cell.cx, cell.cz));
+        return record ? this.startMesh(record) : null;
+      }),
+      limit,
+      () => {
+        ready += 1;
+        onProgress(Math.min(1, ready / Math.max(1, total)), ready, total);
+      },
+    );
+    if (this.disposed) return;
+
+    // Uploads are main-thread work: batch them, and yield between batches so
+    // the loading screen still paints. Nothing is held back here.
+    let guard = 0;
+    while (this.uploads.length > 0 && !this.disposed && guard < 1000) {
+      guard += 1;
+      flushUploads(
+        this.renderer,
+        this.uploads,
+        this.records,
+        this.centerX,
+        this.centerZ,
+        performance.now() + 8,
+        8,
+        (ms) => {
+          this.busyUpload += ms;
+        },
+      );
+      await new Promise((resolve) => {
+        window.setTimeout(resolve, 0);
+      });
+    }
+  }
+
+  /** The load phase: fill and build the whole ring before the first frame. */
   async ensureReady(
     worldX: number,
     worldZ: number,
@@ -148,11 +217,6 @@ export class ChunkStreamer {
     // Build the preset's ring, not a smaller one: the caller often asks for the
     // minimum it can play in, and a player must not see the rest fill in.
     const wanted = Math.max(radius, this.renderDistance);
-    // A new ring counts from zero, so a mean is this ring and not every ring.
-    this.busyGenerate = 0;
-    this.busyMesh = 0;
-    this.busyUpload = 0;
-    this.columns = 0;
     await fillRing(this, worldX, worldZ, wanted, onProgress);
   }
 
@@ -163,6 +227,7 @@ export class ChunkStreamer {
       generateMs: this.busyGenerate,
       meshMs: this.busyMesh,
       uploadMs: this.busyUpload,
+      dispatchWaitMs: this.dispatchWait,
       queue: this.uploads.length,
       workers: this.pool.workerCount,
     };
@@ -177,18 +242,51 @@ export class ChunkStreamer {
     this.uploads.length = 0;
   }
 
-  private startGenerate(cx: number, cz: number): void {
-    const started = performance.now();
+  /**
+   * Hand out jobs with a fixed in-flight limit. The next job is sent in the
+   * same synchronous callback that frees a slot, so the pool never idles.
+   */
+  private async drain(
+    jobs: Array<() => Promise<void> | null>,
+    limit: number,
+    onDone?: () => void,
+  ): Promise<void> {
+    let next = 0;
+    let inFlight = 0;
+    await new Promise<void>((resolve) => {
+      const pump = (): void => {
+        while (inFlight < limit && next < jobs.length) {
+          const job = jobs[next];
+          next += 1;
+          const pending = job();
+          if (!pending) continue;
+          inFlight += 1;
+          void pending.then(() => {
+            inFlight -= 1;
+            onDone?.();
+            const freeAt = performance.now();
+            pump();
+            this.dispatchWait += performance.now() - freeAt;
+            if (inFlight === 0 && next >= jobs.length) resolve();
+          });
+        }
+        if (inFlight === 0 && next >= jobs.length) resolve();
+      };
+      pump();
+    });
+  }
+
+  private startGenerate(cx: number, cz: number): Promise<void> | null {
     const key = keyOf(cx, cz);
     let record = this.records.get(key);
     if (!record) {
       record = createRecord(cx, cz);
       this.records.set(key, record);
     }
-    if (record.generating || record.data) return;
+    if (record.generating || record.data) return null;
     record.generating = true;
     this.generatingCount += 1;
-    this.pool
+    return this.pool
       .generate(this.seed, cx, 0, cz)
       .then(({ chunk: data, ms }) => {
         record!.generating = false;
@@ -198,7 +296,6 @@ export class ChunkStreamer {
         applyEditsInChunk(this.records, this.pendingEdits, cx, cz);
         // Worker time only: the wait for a free worker is not in here.
         this.busyGenerate += ms;
-        void started;
       })
       .catch((error) => {
         console.error('Chunk generation failed', error);
@@ -207,23 +304,20 @@ export class ChunkStreamer {
       });
   }
 
-  private startMesh(record: ChunkRecord): void {
-    if (!record.data || record.meshing) return;
+  private startMesh(record: ChunkRecord): Promise<void> | null {
+    if (!record.data || record.meshing) return null;
     const data: ChunkData = record.data;
     record.meshing = true;
     record.forceRelight = false;
-    const started = performance.now();
     this.meshingCount += 1;
     // Always relight from the 3x3 neighbourhood so borders agree.
-    this.pool
+    return this.pool
       .mesh(data, neighboursOf(this.records, record), true)
       .then(({ mesh, ms }) => {
         record!.meshing = false;
         this.meshingCount -= 1;
         if (this.disposed) return;
         this.busyMesh += ms;
-        this.columns += 1;
-        void started;
         enqueue(this.uploads, record!, mesh);
       })
       .catch((error) => {

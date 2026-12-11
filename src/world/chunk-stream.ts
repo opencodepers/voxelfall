@@ -50,6 +50,22 @@ export interface RingCell {
   distance: number;
 }
 
+/**
+ * The whole ring as one list, nearest first. Built once, so the load phase can
+ * hand out columns in a fixed order instead of rediscovering them each frame.
+ */
+export function ringCells(centerX: number, centerZ: number, radius: number): RingCell[] {
+  const out: RingCell[] = [];
+  for (let dx = -radius; dx <= radius; dx += 1) {
+    for (let dz = -radius; dz <= radius; dz += 1) {
+      if (dx * dx + dz * dz > radius * radius + radius) continue;
+      out.push({ cx: centerX + dx, cz: centerZ + dz, distance: dx * dx + dz * dz });
+    }
+  }
+  out.sort((a, b) => a.distance - b.distance);
+  return out;
+}
+
 /** Columns inside the ring that have no data and no job running. */
 export function generateCandidates(
   records: ReadonlyMap<string, ChunkRecord>,
