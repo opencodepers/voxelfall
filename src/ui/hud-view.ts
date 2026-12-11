@@ -1,6 +1,7 @@
-import type { BlockRegistry, BlockId, ItemStack, SessionStats, ToolKind, Vec3 } from '../contracts';
+import type { BlockRegistry, BlockId, ItemId, ItemStack, SessionStats, ToolKind, Vec3 } from '../contracts';
 import type { BuiltAtlas } from '../art/atlas';
-import type { InventoryModel } from '../game/items';
+import { itemName, type InventoryModel } from '../game/items';
+import { createIconFactory } from './item-icon';
 import { HotbarView } from './hotbar-view';
 
 export interface HudViewOptions {
@@ -50,6 +51,9 @@ export class HudView {
   private readonly modeElement: HTMLElement;
   private readonly noticeElement: HTMLElement;
   private readonly healthElement: HTMLElement;
+  private readonly heldElement: HTMLDivElement;
+  private readonly heldImage: HTMLImageElement;
+  private readonly iconFor: (itemId: ItemId) => string;
   private selected = 0;
   private noticeTimer = 0;
 
@@ -72,6 +76,7 @@ export class HudView {
         <div><span>HP</span><b data-health>20</b></div>
       </div>
       <div class="vf-crosshair" aria-hidden="true"></div>
+      <div class="vf-hud__held" data-held hidden><img alt="" draggable="false" /></div>
       <div class="vf-hud__notice" role="status" aria-live="polite"></div>
       <div data-hotbar></div>
       <p class="vf-hud__hint">WASD move · Shift sprint · Ctrl sneak · double-Space fly<br />LMB mine · RMB place · T next slot · E inventory · O graphics · wheel hotbar</p>
@@ -89,7 +94,9 @@ export class HudView {
     const mode = element.querySelector<HTMLElement>('[data-mode]');
     const health = element.querySelector<HTMLElement>('[data-health]');
     const notice = element.querySelector<HTMLElement>('.vf-hud__notice');
-    if (!hotbarHost || !fps || !triangles || !chunks || !seed || !clock || !position || !biome || !tool || !mode || !health || !notice) {
+    const held = element.querySelector<HTMLDivElement>('[data-held]');
+    const heldImage = held?.querySelector('img') ?? null;
+    if (!hotbarHost || !fps || !triangles || !chunks || !seed || !clock || !position || !biome || !tool || !mode || !health || !notice || !held || !heldImage) {
       throw new Error('HUD markup is incomplete.');
     }
 
@@ -110,6 +117,9 @@ export class HudView {
     this.toolElement = tool;
     this.modeElement = mode;
     this.healthElement = health;
+    this.heldElement = held;
+    this.heldImage = heldImage;
+    this.iconFor = createIconFactory(options.atlas, options.registry);
     this.noticeElement = notice;
     this.seedElement.textContent = `SEED ${options.seed}`;
     if (options.inventory) this.hotbar.setItems(options.inventory.slots.slice(0, 9), 0);
@@ -146,6 +156,17 @@ export class HudView {
 
   setTool(tool: ToolKind): void {
     this.toolElement.textContent = toolLabel(tool);
+  }
+
+  /** Show the held item's icon in the hand at the bottom right. */
+  setHeld(itemId: ItemId | null): void {
+    if (!itemId) {
+      this.heldElement.hidden = true;
+      return;
+    }
+    this.heldElement.hidden = false;
+    this.heldImage.src = this.iconFor(itemId);
+    this.heldElement.title = itemName(itemId);
   }
 
   setMode(flying: boolean, sneaking: boolean, inWater: boolean): void {

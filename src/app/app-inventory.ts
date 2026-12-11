@@ -3,13 +3,16 @@
  */
 
 import { Events, type ToolKind } from '../contracts';
-import { audio } from '../audio/audio';
-import { itemName, recipeById, toolForItem } from '../game/items';
+import { itemName, toolForItem } from '../game/items';
+import { profileFor, type ToolProfile } from '../game/tools';
+import type { GridSize } from '../game/crafting-grid';
 import { InventoryView } from '../ui/inventory-view';
 import { TouchControls } from '../input/touch-controls';
 import { AppInput } from './app-input';
 
 export abstract class AppInventory extends AppInput {
+  protected inventorySize: GridSize = 2;
+
   protected createTouchControls(): void {
     this.touch?.dispose();
     this.touch = new TouchControls({
@@ -50,12 +53,20 @@ export abstract class AppInventory extends AppInput {
     return tool.kind === 'blade' ? 'blade' : tool.kind;
   }
 
+  /** Tier and kind of the held tool, or null for a bare hand or a plain block. */
+  protected currentProfile(): ToolProfile | null {
+    return profileFor(this.inventoryModel.selectedStack?.itemId);
+  }
+
   protected applyTool(): void {
     if (!this.interaction) return;
     const tool = this.currentTool();
+    const profile = this.currentProfile();
     this.interaction.tool = tool === 'pick' || tool === 'axe' || tool === 'shovel' || tool === 'shears' ? tool : 'hand';
+    this.interaction.tier = profile?.tier ?? 0;
     this.state.tool = tool;
     this.hud?.setTool(tool);
+    this.hud?.setHeld(this.inventoryModel.selectedStack?.itemId ?? null);
   }
 
   protected syncHotbar(): void {
@@ -81,10 +92,23 @@ export abstract class AppInventory extends AppInput {
   }
 
   protected toggleInventory(): void {
-    if (this.inventory) {
+    if (this.inventoryOpen) {
       this.closeInventory();
       return;
     }
+    this.openInventory(2);
+  }
+
+  /** Open the 3x3 screen from a placed crafting table. */
+  protected openCraftingTable(): void {
+    if (this.inventoryOpen) return;
+    this.openInventory(3);
+    this.hud?.showNotice('Crafting table · 3×3');
+  }
+
+  protected openInventory(size: GridSize): void {
+    if (this.inventoryOpen) this.closeInventory();
+    this.inventorySize = size;
     this.inventoryOpen = true;
     this.state.inventoryOpen = true;
     this.mining = false;
@@ -96,27 +120,19 @@ export abstract class AppInventory extends AppInput {
       atlas: this.atlasView,
       registry: this.registry,
       inventory: this.inventoryModel,
+      size,
       onChange: () => {
         this.syncHotbar();
         this.saveSoon();
       },
-      onCraft: (recipeId) => {
-        const recipe = recipeById(recipeId);
-        if (!recipe) return false;
-        const crafted = this.inventoryModel.craft(recipe);
-        if (crafted) {
-          audio.uiClick();
-          this.syncHotbar();
-          this.saveSoon();
-        }
-        return crafted;
-      },
+      onMessage: (text) => this.hud?.showNotice(text),
       onClose: () => this.closeInventory(),
     });
     this.uiRoot.append(this.inventory.element);
   }
 
   protected closeInventory(): void {
+    this.inventory?.returnCrafting();
     this.inventory?.dispose();
     this.inventory = null;
     this.inventoryOpen = false;
