@@ -99,10 +99,10 @@ export abstract class FrameLoop extends FrameHud {
       this.timeOfDay = (this.timeOfDay + dt / DAY_LENGTH_SECONDS) % 1;
     }
     this.jumpBuffered = false;
-
     manager.update(player.position.x, player.position.z);
 
     const eye = player.eyePosition();
+    const eyeLiquid = this.registry.get(manager.getBlock(Math.floor(eye.x), Math.floor(eye.y), Math.floor(eye.z)))?.liquid;
     const direction = player.lookDirection();
     const bounds = player.aabb();
     const mining = active && (this.mining || this.touchMining || pad.mine);
@@ -114,7 +114,6 @@ export abstract class FrameLoop extends FrameHud {
       this.placeQueued = false;
     }
     this.renderer.setBlockSelection(interaction.selection(bounds));
-
     this.attackCooldown = Math.max(0, this.attackCooldown - dt);
     if (mining && this.attackCooldown <= 0) {
       const hit = this.mobs.hit(eye, direction, 4.5);
@@ -141,7 +140,7 @@ export abstract class FrameLoop extends FrameHud {
     }
     if (player.inWater && !this.wasInWater) audio.splash();
     this.wasInWater = player.inWater;
-    this.renderer.setMobs(updateLife(this.mobs, this.animals, dt, player.position, this.timeOfDay, this.currentBiome, manager, this.spawnPoint));
+    this.renderer.setMobs(updateLife(this.mobs, this.animals, this.particles, player, dt, this.timeOfDay, this.currentBiome, manager, this.spawnPoint));
     const damage = this.mobs.consumePlayerDamage();
     if (damage > 0) {
       this.health = Math.max(0, this.health - damage);
@@ -186,10 +185,10 @@ export abstract class FrameLoop extends FrameHud {
       elapsed: this.elapsed,
       camera: player.camera(),
       timeOfDay: this.timeOfDay,
-      underwater: player.inWater,
+      underwater: Boolean(eyeLiquid),
       cherryBlossom: this.currentBiome === 'cherry',
     });
-
+    this.canvas.style.transform = player.feel.roll === 0 ? '' : `rotate(${player.feel.roll}rad) scale(1.02)`;
     this.statsTimer += dt;
     if (this.statsTimer >= 0.25) {
       this.statsTimer = 0;

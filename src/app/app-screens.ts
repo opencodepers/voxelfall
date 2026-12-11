@@ -78,6 +78,7 @@ export abstract class AppScreens extends AppSettings {
     this.interaction = null;
     this.mobs.clear();
     this.animals.clear();
+    this.particles.clear();
     this.drops.clear();
     this.renderer.clearChunks();
     this.renderer.setMobs([]);
