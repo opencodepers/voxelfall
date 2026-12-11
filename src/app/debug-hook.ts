@@ -16,12 +16,15 @@ import {
   type EventBus,
   type GameMode,
   type GameState,
+  type ItemId,
   type QualityPreset,
   type Vec3,
 } from '../contracts';
 import { makeStack, type InventoryModel } from '../game/items';
 import type { Player } from '../player/player';
 import type { VoxelRenderer } from '../render/voxel-renderer';
+import type { InventoryView } from '../ui/inventory-view';
+import type { GridSize } from '../game/crafting-grid';
 import type { ChunkManager } from '../world/chunk-manager';
 import type { Biome, SpawnPoint } from '../world/worldgen';
 import type { VoxelApp } from './voxel-app';
@@ -63,7 +66,8 @@ export interface DebugApi {
   fall(): boolean;
   breakBurst(name: string, x: number, y: number, z: number): boolean;
   setInventory(stacks: Array<{ itemId: string; count: number } | null>): boolean;
-  openInventory(open: boolean): boolean;
+  openInventory(open: boolean, size?: GridSize): boolean;
+  setCrafting(items: Array<{ itemId: string; count: number } | null>): boolean;
   inventorySummary(): { slots: number; filled: number; kinds: number };
   inventorySlots(): Array<string | null>;
   look(yaw: number, pitch: number): boolean;
@@ -91,8 +95,11 @@ interface AppView {
   registry: BlockRegistry;
   inventoryModel: InventoryModel;
   inventoryOpen: boolean;
+  inventory: InventoryView | null;
   syncHotbar(): void;
   toggleInventory(): void;
+  openInventory(size: GridSize): void;
+  closeInventory(): void;
   events: EventBus;
   currentBiome: Biome;
   timeOfDay: number;
@@ -229,9 +236,22 @@ export function installDebugHook(app: VoxelApp): void {
       view.syncHotbar();
       return true;
     },
-    openInventory: (open: boolean) => {
-      if (view.inventoryOpen !== open) view.toggleInventory();
+    openInventory: (open: boolean, size: GridSize = 2) => {
+      if (!open) {
+        if (view.inventoryOpen) view.closeInventory();
+        return false;
+      }
+      if (view.inventoryOpen) view.closeInventory();
+      view.openInventory(size);
       return view.inventoryOpen;
+    },
+    setCrafting: (items) => {
+      const inventoryView = view.inventory;
+      if (!inventoryView) return false;
+      inventoryView.setCrafting(
+        items.map((entry) => (entry ? { itemId: entry.itemId as ItemId, count: entry.count } : null)),
+      );
+      return true;
     },
     inventorySummary: () => {
       const stacks = view.inventoryModel.slots.filter((stack) => stack !== null);
