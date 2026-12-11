@@ -1,0 +1,163 @@
+/* Hotbar and inventory: cube icons, the 27 + 9 grid, pick and place. */
+
+.vf-slot.is-selected {
+  border-color: var(--vf-color-accent);
+  box-shadow:
+    0 0 0 2px var(--vf-color-accent),
+    0 0 14px color-mix(in srgb, var(--vf-color-accent) 45%, transparent);
+}
+
+.vf-panel--inventory {
+  width: min(900px, 100%);
+}
+
+.vf-inventory__columns {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--vf-space-5);
+}
+
+.vf-inventory__stash {
+  flex: 0 0 auto;
+}
+
+.vf-crafting__column {
+  flex: 1 1 280px;
+  min-width: 0;
+  max-height: 440px;
+  overflow-y: auto;
+  padding-right: 4px;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
+}
+
+.vf-inv {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vf-space-2);
+}
+
+.vf-inv__label,
+.vf-inv__split {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  width: 464px;
+  max-width: 100%;
+  margin: 0;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--vf-color-chalk);
+}
+
+.vf-inv__split {
+  margin-top: var(--vf-space-2);
+  padding-top: 6px;
+  border-top: 1px solid var(--vf-color-line);
+}
+
+.vf-inv__label span,
+.vf-inv__split span + span {
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  color: var(--vf-color-text-dim);
+}
+
+.vf-inv__grid {
+  display: grid;
+  grid-template-columns: repeat(9, 48px);
+  gap: 4px;
+}
+
+.vf-inv__cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 1px solid var(--vf-color-line);
+  border-radius: var(--vf-radius);
+  background: color-mix(in srgb, var(--vf-color-slate) 60%, transparent);
+  cursor: pointer;
+  transition:
+    border-color var(--vf-duration-fast) ease,
+    box-shadow var(--vf-duration-fast) ease;
+}
+
+.vf-inv__cell:hover {
+  border-color: var(--vf-color-mist);
+}
+
+.vf-inv__cell.is-selected,
+.vf-inv__cell.is-picked {
+  border-color: var(--vf-color-accent);
+  box-shadow: 0 0 0 2px var(--vf-color-accent);
+}
+
+.vf-inv__cell.is-picked {
+  background: color-mix(in srgb, var(--vf-color-accent) 20%, var(--vf-color-slate));
+  cursor: grabbing;
+}
+
+.vf-inv__cell img {
+  width: 34px;
+  height: 34px;
+  image-rendering: pixelated;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.vf-inv__count {
+  position: absolute;
+  right: 3px;
+  bottom: 1px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--vf-color-paper);
+  text-shadow: 0 1px 0 var(--vf-color-void);
+  pointer-events: none;
+}
+
+.vf-inv__key {
+  position: absolute;
+  top: 0;
+  left: 3px;
+  font-family: var(--vf-font-text);
+  font-variant-numeric: tabular-nums;
+  font-size: 9px;
+  color: var(--vf-color-text-dim);
+  pointer-events: none;
+}
+
+.vf-inv__durability {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 2px;
+  height: 2px;
+  background: var(--vf-color-shadow);
+  pointer-events: none;
+}
+
+.vf-inv__durability > span {
+  display: block;
+  height: 100%;
+  background: var(--vf-color-accent);
+}
+
+.vf-inv__hint {
+  max-width: 464px;
+  min-height: 14px;
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--vf-color-text-dim);
+}
+
+@media (max-width: 860px) {
+  .vf-inventory__columns {
+    flex-direction: column;
+  }
+}

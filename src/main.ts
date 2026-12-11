@@ -1,5 +1,6 @@
 import './styles/base.css';
 import './styles/ui.css';
+import './styles/inventory.css';
 import { installDebugHook } from './app/debug-hook';
 import { VoxelApp } from './app/voxel-app';
 import { installTheme } from './ui/theme';

@@ -1,7 +1,7 @@
 import type { BlockRegistry, BlockId, ItemStack, SessionStats, ToolKind, Vec3 } from '../contracts';
 import type { BuiltAtlas } from '../art/atlas';
-import { getItem, type InventoryModel } from '../game/items';
-import { createIconFactory } from './inventory-view';
+import type { InventoryModel } from '../game/items';
+import { HotbarView } from './hotbar-view';
 
 export interface HudViewOptions {
   atlas: BuiltAtlas;
@@ -38,10 +38,7 @@ function toolLabel(tool: ToolKind): string {
 
 export class HudView {
   readonly element: HTMLDivElement;
-  private readonly atlas: BuiltAtlas;
-  private readonly registry: BlockRegistry;
-  private readonly onSelect: (slot: number) => void;
-  private readonly hotbarElement: HTMLElement;
+  private readonly hotbar: HotbarView;
   private readonly fpsElement: HTMLElement;
   private readonly triangleElement: HTMLElement;
   private readonly chunkElement: HTMLElement;
@@ -53,10 +50,7 @@ export class HudView {
   private readonly modeElement: HTMLElement;
   private readonly noticeElement: HTMLElement;
   private readonly healthElement: HTMLElement;
-  private readonly iconFor: (itemId: string) => string;
-  private slots: HTMLButtonElement[] = [];
-  private blockIds: readonly BlockId[];
-  private items: readonly (ItemStack | null)[] | null = null;
+  private selected = 0;
   private noticeTimer = 0;
 
   constructor(options: HudViewOptions) {
@@ -79,11 +73,11 @@ export class HudView {
       </div>
       <div class="vf-crosshair" aria-hidden="true"></div>
       <div class="vf-hud__notice" role="status" aria-live="polite"></div>
-      <div class="vf-hotbar" role="toolbar" aria-label="Hotbar"></div>
+      <div data-hotbar></div>
       <p class="vf-hud__hint">WASD move · Shift sprint · Ctrl sneak · double-Space fly<br />LMB mine · RMB place · T next slot · E inventory · O graphics · wheel hotbar</p>
     `;
 
-    const hotbar = element.querySelector<HTMLElement>('.vf-hotbar');
+    const hotbarHost = element.querySelector<HTMLElement>('[data-hotbar]');
     const fps = element.querySelector<HTMLElement>('[data-fps]');
     const triangles = element.querySelector<HTMLElement>('[data-tris]');
     const chunks = element.querySelector<HTMLElement>('[data-chunks]');
@@ -95,15 +89,17 @@ export class HudView {
     const mode = element.querySelector<HTMLElement>('[data-mode]');
     const health = element.querySelector<HTMLElement>('[data-health]');
     const notice = element.querySelector<HTMLElement>('.vf-hud__notice');
-    if (!hotbar || !fps || !triangles || !chunks || !seed || !clock || !position || !biome || !tool || !mode || !health || !notice) {
+    if (!hotbarHost || !fps || !triangles || !chunks || !seed || !clock || !position || !biome || !tool || !mode || !health || !notice) {
       throw new Error('HUD markup is incomplete.');
     }
 
     this.element = element;
-    this.atlas = options.atlas;
-    this.registry = options.registry;
-    this.onSelect = options.onSelect;
-    this.hotbarElement = hotbar;
+    this.hotbar = new HotbarView({
+      atlas: options.atlas,
+      registry: options.registry,
+      onSelect: options.onSelect,
+    });
+    hotbarHost.append(this.hotbar.element);
     this.fpsElement = fps;
     this.triangleElement = triangles;
     this.chunkElement = chunks;
@@ -115,12 +111,8 @@ export class HudView {
     this.modeElement = mode;
     this.healthElement = health;
     this.noticeElement = notice;
-    this.iconFor = createIconFactory(options.atlas, options.registry);
-    this.blockIds = [...options.hotbar];
-    if (options.inventory) this.items = options.inventory.slots.slice(0, 9);
     this.seedElement.textContent = `SEED ${options.seed}`;
-    this.buildSlots();
-    this.setSelected(0);
+    if (options.inventory) this.hotbar.setItems(options.inventory.slots.slice(0, 9), 0);
   }
 
   setStats(stats: SessionStats): void {
@@ -131,20 +123,12 @@ export class HudView {
   }
 
   setSelected(slot: number): void {
-    this.slots.forEach((button, index) => {
-      button.classList.toggle('is-selected', index === slot);
-    });
-  }
-
-  setHotbar(blockIds: readonly BlockId[]): void {
-    this.blockIds = [...blockIds];
-    this.items = null;
-    this.buildSlots();
+    this.selected = slot;
+    this.hotbar.setSelected(slot);
   }
 
   setItems(items: readonly (ItemStack | null)[]): void {
-    this.items = items.slice(0, 9);
-    this.buildSlots();
+    this.hotbar.setItems(items, this.selected);
   }
 
   setHealth(health: number, maxHealth: number): void {
@@ -168,13 +152,13 @@ export class HudView {
     this.modeElement.textContent = flying ? 'FLY' : inWater ? 'SWIM' : sneaking ? 'SNEAK' : 'WALK';
   }
 
-  showNotice(text: string): void {
+  showNotice(text: string, milliseconds = 2400): void {
     this.noticeElement.textContent = text;
     this.noticeElement.classList.add('is-visible');
     window.clearTimeout(this.noticeTimer);
     this.noticeTimer = window.setTimeout(() => {
       this.noticeElement.classList.remove('is-visible');
-    }, 2400);
+    }, milliseconds);
   }
 
   dispose(): void {
@@ -182,34 +166,4 @@ export class HudView {
     this.element.remove();
   }
 
-  private buildSlots(): void {
-    this.hotbarElement.replaceChildren();
-    this.slots = [];
-    for (let slot = 0; slot < 9; slot += 1) {
-      const stack = this.items ? this.items[slot] ?? null : null;
-      const blockId = this.blockIds[slot];
-      const definition = blockId !== undefined ? this.registry.get(blockId) : undefined;
-      const item = stack ? getItem(stack.itemId) : undefined;
-      const label = item?.displayName ?? definition?.displayName ?? 'Empty';
-      const iconSource = stack
-        ? this.iconFor(stack.itemId)
-        : definition
-          ? this.atlas.previewUrl(definition.textures.south, 4)
-          : '';
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'vf-slot';
-      button.dataset['slot'] = String(slot);
-      button.setAttribute('aria-label', `${label} (slot ${slot + 1})`);
-      button.title = label;
-      button.innerHTML = `
-        <span class="vf-slot__key">${slot + 1}</span>
-        ${iconSource ? `<img class="vf-slot__icon" src="${iconSource}" alt="" draggable="false" />` : ''}
-        ${stack && stack.count > 1 ? `<span class="vf-slot__count">${stack.count}</span>` : ''}
-      `;
-      button.addEventListener('click', () => this.onSelect(slot));
-      this.hotbarElement.append(button);
-      this.slots.push(button);
-    }
-  }
 }
