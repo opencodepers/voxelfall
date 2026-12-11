@@ -54,7 +54,7 @@ function nearWater(seed: number, x: number, z: number): boolean {
  * does not fill with holes.
  */
 export function caveMouthAllowed(seed: number, x: number, z: number, slope: number): boolean {
-  if (slope < 3) return false;
+  if (slope < 2) return false;
   let cells = mouths.get(seed);
   if (!cells) {
     cells = new Set<string>();
