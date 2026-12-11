@@ -63,7 +63,9 @@ export function updateLife(
   warmLight.update(dt, particles, blockAt, x, y, z);
   rain.update(dt, particles, blockAt, x, y, z);
   campfire.update(dt, particles, blockAt, x, y, z);
-  const fire = campfire.spot;
+  // The campfire keeps its own scan; fall back to a direct one, so the village
+  // life never depends on the order the emitters run in.
+  const fire = campfire.spot ?? findFire(blockAt, Math.floor(x), Math.floor(y), Math.floor(z), 12);
   if (fire) {
     const site = { x: fire.x - FIRE_OFFSET.x, z: fire.z - FIRE_OFFSET.z };
     const plazaY = fire.y - 1;
