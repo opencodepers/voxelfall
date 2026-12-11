@@ -7,7 +7,7 @@
 import { audio } from '../audio/audio';
 import type { MobRenderState, Vec3 } from '../contracts';
 import type { AnimalManager } from '../game/animals';
-import { Campfire } from '../game/campfire';
+import { Campfire, findFire } from '../game/campfire';
 import { ChimneySmoke } from '../game/chimney-smoke';
 import { Rain } from '../game/rain';
 import { VillageBirds } from '../game/village-birds';
@@ -74,6 +74,14 @@ export function updateLife(
   villagers.update(dt, timeOfDay, blockAt);
   if (villageSite) birds.update(dt, timeOfDay, villageSite, villageSite.y);
   villagers.publish();
+  // Test probe: the campfire search result, so a missing fire is visible.
+  if (typeof window !== 'undefined' && window.location.search.includes('debug=1')) {
+    (window as unknown as { __vfCampfire?: unknown }).__vfCampfire = {
+      fire: () => (campfire.spot ? { ...campfire.spot } : null),
+      site: villageSitePoint(),
+      scan: (sx: number, sy: number, sz: number) => findFire(blockAt, Math.floor(sx), Math.floor(sy), Math.floor(sz)),
+    };
+  }
   player.feel.update(dt, player, world, particles);
   particles.update(dt);
   return [
