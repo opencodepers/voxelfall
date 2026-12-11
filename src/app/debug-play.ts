@@ -163,20 +163,20 @@ export function createPlayProbes(view: AppView): PlayProbes {
       return true;
     },
     waitBuilt: async (x, z, timeoutMs = 120000) => {
-      const manager = view.manager;
-      if (!manager) throw new Error('waitBuilt: no chunk manager');
       const cx = Math.floor(x / 16);
       const cz = Math.floor(z / 16);
       const started = Date.now();
+      // The manager itself may not exist yet after a reload, so wait for it too.
       for (;;) {
-        if (manager.isChunkLoaded(x, z)) {
+        const manager = view.manager;
+        if (manager && manager.isChunkLoaded(x, z)) {
           return { x: cx, z: cz, loaded: manager.stats.loaded, ms: Date.now() - started };
         }
         if (Date.now() - started > timeoutMs) {
-          throw new Error(
-            `waitBuilt: chunk ${cx},${cz} not built after ${timeoutMs} ms ` +
-              `(loaded ${manager.stats.loaded}, rendered ${manager.stats.rendered})`,
-          );
+          const seen = manager
+            ? `loaded ${manager.stats.loaded}, rendered ${manager.stats.rendered}`
+            : 'no chunk manager';
+          throw new Error(`waitBuilt: chunk ${cx},${cz} not built after ${timeoutMs} ms (${seen})`);
         }
         await new Promise((done) => window.setTimeout(done, 100));
       }
