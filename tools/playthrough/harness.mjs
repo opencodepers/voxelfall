@@ -84,13 +84,23 @@ export async function openGame(browser, port, query = 'quality=potato') {
 
 /** Start a new world from the title screen and wait for the full ring. */
 export async function newWorld(page, seed = '36657') {
-  const input = await page.$('[data-seed]');
-  if (input) {
-    await input.click({ clickCount: 3 });
-    await input.type(String(seed));
-  }
+  // Set the field outright: a triple click does not select the prefilled text,
+  // so typing appends and the world runs a longer seed than the generator.
+  await page.$eval(
+    '[data-seed]',
+    (element, value) => {
+      const input = element;
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    },
+    String(seed),
+  );
   await page.click('[data-action="play"]');
   await page.waitForFunction(() => window.__vf && window.__vf.ready(), { timeout: 240000 });
+  const running = await page.evaluate(() => window.__vf.seed());
+  if (String(running) !== String(seed)) {
+    throw new Error(`world seed ${running} is running, but the generator was asked for ${seed}`);
+  }
 }
 
 /** Let the frame loop run a number of animation frames. */
