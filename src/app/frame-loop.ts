@@ -14,6 +14,8 @@ import { FrameHud } from './frame-hud';
 import { updateLife } from './frame-life';
 
 export abstract class FrameLoop extends FrameHud {
+  private wasGrounded = true;
+
   protected readonly stepFrame = (now: number): void => {
     if (this.disposed) return;
 
@@ -55,6 +57,7 @@ export abstract class FrameLoop extends FrameHud {
     if (!player || !interaction || !manager) return;
 
     const active = this.state.mode === 'playing' && !this.inventoryOpen;
+    audio.beginFrame();
     const keyboard = active && this.locked;
     const pad = this.gamepad.update();
     if (pad.connected) {
@@ -94,11 +97,17 @@ export abstract class FrameLoop extends FrameHud {
       sneak: keyboard && (this.keys.has('ControlLeft') || this.keys.has('ControlRight')),
     };
 
+    const fallSpeed = player.velocity.y;
     if (active) {
       player.update(dt, input);
       this.timeOfDay = (this.timeOfDay + dt / DAY_LENGTH_SECONDS) % 1;
     }
     this.jumpBuffered = false;
+    audio.setWindHeight(player.position.y);
+    if (player.onGround && !this.wasGrounded && fallSpeed < -8) {
+      audio.landThud(Math.min(1, (-fallSpeed - 6) / 14));
+    }
+    this.wasGrounded = player.onGround;
     manager.update(player.position.x, player.position.z);
 
     const eye = player.eyePosition();

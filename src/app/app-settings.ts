@@ -151,6 +151,7 @@ export abstract class AppSettings extends AppInventory {
           DEFAULT_SETTINGS.musicVolume ?? 0.55,
           DEFAULT_SETTINGS.sfxVolume ?? 0.85,
         );
+        audio.setMuted(false);
         this.texturePack = DEFAULT_TEXTURE_PACK;
         void this.applyTexturePack(DEFAULT_TEXTURE_PACK);
         this.persistSettings();
