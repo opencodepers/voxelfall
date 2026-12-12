@@ -85,7 +85,9 @@ export class ChestPanel {
     for (let slot = 0; slot < CHEST_SLOTS; slot += 1) this.chestGrid.append(this.cell('chest', slot));
     this.hotbar.replaceChildren();
     for (let slot = 0; slot < HOTBAR_SIZE; slot += 1) this.hotbar.append(this.cell('inv', slot));
-    this.hint.textContent = 'Click a chest slot to take one, click a hotbar slot to leave one.';
+    // The status line starts empty: the same sentence is already in the body
+    // line above and in the foot, so repeating it here was noise.
+    this.hint.textContent = '';
   }
 
   private cell(from: 'chest' | 'inv', slot: number): HTMLButtonElement {

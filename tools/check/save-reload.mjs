@@ -14,6 +14,9 @@ const port = 4199;
 const server = await startServer(port);
 const browser = await launchBrowser(puppeteer);
 const page = await openGame(browser, port);
+// A check must run at a real desktop size; the 800x600 default let the menu
+// footer cover the play button in this VM, which has no system fonts.
+await page.setViewport({ width: 1280, height: 720 });
 
 try {
   await page.click('[data-action="play"]');

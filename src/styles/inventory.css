@@ -34,6 +34,12 @@
   display: flex;
   flex-direction: column;
   gap: var(--vf-space-2);
+  width: min(464px, 100%);
+}
+
+/* The chest panel has one grid and no crafting column, so it stays narrow. */
+.vf-chest .vf-panel--inventory {
+  width: min(520px, 100%);
 }
 
 .vf-inv__label,
@@ -41,8 +47,8 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  width: 464px;
-  max-width: 100%;
+  width: 100%;
+  max-width: 464px;
   margin: 0;
   font-size: 10px;
   font-weight: 700;
@@ -64,9 +70,11 @@
   color: var(--vf-color-text-dim);
 }
 
+/* Nine equal columns that shrink with the panel: square at any width, so the
+   last column is never clipped on a phone. */
 .vf-inv__grid {
   display: grid;
-  grid-template-columns: repeat(9, 48px);
+  grid-template-columns: repeat(9, minmax(0, 1fr));
   gap: 4px;
 }
 
@@ -74,8 +82,9 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
+  width: auto;
+  min-width: 0;
+  aspect-ratio: 1 / 1;
   padding: 0;
   border: 1px solid var(--vf-color-line);
   border-radius: var(--vf-radius);
@@ -102,8 +111,10 @@
 }
 
 .vf-inv__cell img {
-  width: 34px;
-  height: 34px;
+  width: 70%;
+  height: 70%;
+  max-width: 34px;
+  max-height: 34px;
   image-rendering: pixelated;
   pointer-events: none;
   user-select: none;
@@ -149,6 +160,7 @@
 }
 
 .vf-inv__hint {
+  width: 100%;
   max-width: 464px;
   min-height: 14px;
   margin: 2px 0 0;
@@ -159,5 +171,20 @@
 @media (max-width: 860px) {
   .vf-inventory__columns {
     flex-direction: column;
+  }
+}
+
+/* On a phone the slots are about 29 px, so the count needs a smaller type size
+   and must sit tight to the corner to leave the icon readable. */
+@media (max-width: 480px) {
+  .vf-inv__count {
+    right: 2px;
+    bottom: 0;
+    font-size: 9px;
+  }
+
+  .vf-inv__cell img {
+    width: 66%;
+    height: 66%;
   }
 }
