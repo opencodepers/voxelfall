@@ -82,15 +82,10 @@ export function composePackAtlas(sheet: PackSheet, base: BuiltAtlas = buildAtlas
   }
 
   const image = new Uint8Array(base.imageData);
-  // These two tiles are our own drawing and are never read from the pack: the
-  // placed torch and the campfire's ember block. Every other tile stays the
-  // pack's, under CC BY 4.0 (credited in NOTICE.md).
-  const kept = new Set(['torch', 'ember-ore']);
   const slots = Math.floor(sheet.width / PACK_TILE_SIZE) * Math.floor(sheet.height / PACK_TILE_SIZE);
   const prepared = preparePackTiles(sheetTiles(sheet));
   PACK_SHEET_KEYS.forEach((key, slot) => {
     if (slot >= slots) return;
-    if (kept.has(key)) return;
     const tile = prepared.get(key);
     if (!tile) return;
     const origin = tileOrigin(tileIndex(key));

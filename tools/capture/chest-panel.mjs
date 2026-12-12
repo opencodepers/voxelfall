@@ -83,6 +83,8 @@ const server = await startServer(port);
 const browser = await launchBrowser(puppeteer);
 try {
   const page = await openGame(browser, port, 'debug=1&quality=high');
+  // Capture-only: no aimed-block wireframe or hover outline in a frame.
+  await page.evaluate(() => window.__vf.setSelectionVisible?.(false));
   await page.setViewport({ width: 1280, height: 720, deviceScaleFactor: 1 });
   // This VM has no system fonts, so text would be invisible. Load one test font
   // from disk for the shot; the game's own font stack is unchanged.

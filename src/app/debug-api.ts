@@ -112,6 +112,8 @@ export interface DebugApi {
     corners: Array<{ x: number; y: number }>;
     inside: boolean;
   } | null;
+  /** Capture-only: show or hide the aimed-block and hover outlines. */
+  setSelectionVisible(visible: boolean): boolean;
   setTime(hours: number): number;
   /** Force a weather state: clear, cloudy, rain or storm. */
   setWeather(name: string): string;

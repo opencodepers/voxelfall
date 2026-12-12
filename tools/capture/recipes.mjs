@@ -32,6 +32,8 @@ try {
   }
   await page.click('[data-action="play"]').catch(() => {});
   await page.waitForFunction(() => window.__vf && window.__vf.ready(), { timeout: 300000 });
+  // Capture-only: no aimed-block wireframe or hover outline in a frame.
+  await page.evaluate(() => window.__vf.setSelectionVisible?.(false));
   await newWorld(page, String(SEED)).catch(() => {});
   await sleep(1200);
   const spawn = await page.evaluate(() => window.__vf.spawn());
