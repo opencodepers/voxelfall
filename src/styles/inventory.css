@@ -24,9 +24,9 @@
 .vf-crafting__column {
   flex: 1 1 280px;
   min-width: 0;
-  /* Twelve whole rows: the list stops on a row boundary, not mid-row. */
-  max-height: 396px;
-  overflow-y: auto;
+  /* The recipe list owns its own scroll box, so the column never clips it. */
+  max-height: none;
+  overflow: visible;
   padding-right: 4px;
 }
 
@@ -173,10 +173,10 @@
     flex-direction: column;
   }
 
-  /* One column: the panel body is the only scroller, so the recipe list is
-     never cut by a second scroll box. */
-  .vf-crafting__column {
-    max-height: none;
+  /* One column on a phone: a shorter recipe box keeps the whole panel inside
+     the viewport without a second page scroll. */
+  .vf-recipes__list {
+    max-height: 165px;
   }
 }
 

@@ -114,10 +114,41 @@
   background: color-mix(in srgb, var(--vf-color-slate) 30%, transparent);
 }
 
+/* A fixed scroll box: seven whole rows at rest, a visible track when the list
+   is longer, and the panel never grows past the viewport. */
 .vf-recipes__list {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  max-height: 240px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--vf-color-mist) transparent;
+  scrollbar-gutter: stable;
+  padding-right: 6px;
+  overscroll-behavior: contain;
+}
+
+.vf-recipes__list::-webkit-scrollbar {
+  width: 8px;
+}
+
+.vf-recipes__list::-webkit-scrollbar-track {
+  background: color-mix(in srgb, var(--vf-color-void) 45%, transparent);
+  border-radius: 4px;
+}
+
+.vf-recipes__list::-webkit-scrollbar-thumb {
+  background: var(--vf-color-mist);
+  border-radius: 4px;
+}
+
+/* A phone stacks the crafting grid above the list, so the list gets a shorter
+   box: five whole rows of 24 px, and the panel still ends at 784 of 844 px. */
+@media (max-width: 860px) {
+  .vf-recipes__list {
+    max-height: 120px;
+  }
 }
 
 .vf-recipes__row {
