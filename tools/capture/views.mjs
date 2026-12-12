@@ -258,6 +258,24 @@ try {
   await page.evaluate((v) => window.__vf.setTime(v), camera.time);
   await page.evaluate((v) => window.__vf.teleport(v.x, v.y - 1.62, v.z), camera);
   await page.evaluate((v) => window.__vf.aimAt(v.x, v.y, v.z), view.aim);
+  // Read the camera back. If the aim is still off the subject, set yaw and
+  // pitch straight from the vector to it: one line of maths, no new logic.
+  const aimError = await page.evaluate((target) => {
+    const report = window.__vf.target();
+    const info = window.__vf.info();
+    const dx = target.x - info.x;
+    const dy = target.y - info.y;
+    const dz = target.z - info.z;
+    const want = { yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)) };
+    const have = report ? { yaw: report.yaw, pitch: report.pitch } : null;
+    if (!have) return { want, off: 180 };
+    const off = (Math.abs(have.yaw - want.yaw) + Math.abs(have.pitch - want.pitch)) * (180 / Math.PI);
+    return { want, off };
+  }, view.aim);
+  if (aimError.off > 2) {
+    console.log(`[${viewName}] aim off ${aimError.off.toFixed(1)} deg after aimAt: setting yaw and pitch directly`);
+    await page.evaluate((v) => window.__vf.look(v.yaw, v.pitch), aimError.want);
+  }
   if (arg('yaw') !== null || arg('pitch') !== null) {
     await page.evaluate((v) => window.__vf.look(v.yaw, v.pitch), { yaw: Number(arg('yaw', '0')), pitch: Number(arg('pitch', '0')) });
   }

@@ -133,6 +133,9 @@ export const TERRAIN_FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uSunColor;
   uniform vec3 uAmbient;
   uniform vec3 uTorchColor;
+  uniform vec3 uFireColor;
+  uniform vec3 uFirePos;
+  uniform float uFirePower;
   uniform vec3 uGlowColor;
   uniform vec3 uFogColor;
   uniform vec3 uWaterFogColor;
@@ -338,6 +341,13 @@ ${BIOME_FOLIAGE_GLSL}
     float shadowFill = mix(0.68, 1.0, shadow);
     vec3 lit = albedo * (uAmbient * FILL_GAIN * shadowFill + sun) * (0.3 + 0.8 * sky) * ao;
     lit += albedo * uTorchColor * torch * (1.65 + uPackStyle * 0.1);
+    // Campfire point light: one distance falloff, no extra pass. The power
+    // arrives already flickering from the renderer.
+    if (uFirePower > 0.001) {
+      float fireDist = length(uFirePos - vWorldPos);
+      float fireFall = uFirePower * (1.0 - smoothstep(1.5, 8.0, fireDist));
+      lit += albedo * uFireColor * fireFall * 0.9 * (0.35 + 0.65 * clamp(normal.y * 0.5 + 0.5, 0.0, 1.0));
+    }
     lit += albedo * uGlowColor * glow * uEmissive;
 
     // PBR-lite: one sun highlight, roughness controls the lobe.

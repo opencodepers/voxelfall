@@ -104,6 +104,8 @@ export class VoxelRenderer implements Renderer {
   private ssaoPass: SSAOPass | null = null;
   private godPass: ShaderPass | null = null;
   private bloomPass: UnrealBloomPass | null = null;
+  /** The ember block the plume sits on, for the campfire light. */
+  private fireSpot: { x: number; y: number; z: number } | null = null;
   private gradePass: ShaderPass | null = null;
   private fxaaPass: ShaderPass | null = null;
 
@@ -272,6 +274,8 @@ export class VoxelRenderer implements Renderer {
   setFlamePlume(spot: { x: number; y: number; z: number } | null): void {
     if (!this.flameLayer) this.flameLayer = new FlameLayer(this.scene);
     this.flameLayer.show(spot);
+    // The same spot drives the campfire point light in the terrain shader.
+    this.fireSpot = spot;
   }
 
   renderFrame(frame: RenderFrame): void {
@@ -743,6 +747,9 @@ export class VoxelRenderer implements Renderer {
         uSunColor: { value: new THREE.Color(PALETTE.paper) },
         uAmbient: { value: new THREE.Color(PALETTE.mist) },
         uTorchColor: { value: new THREE.Color(PALETTE.ember) },
+        uFireColor: { value: new THREE.Color(PALETTE.ember) },
+        uFirePos: { value: new THREE.Vector3() },
+        uFirePower: { value: 0 },
         uGlowColor: { value: new THREE.Color(PALETTE.sunGold) },
         uFogColor: { value: new THREE.Color(PALETTE.skyLow) },
         uWaterFogColor: { value: new THREE.Color(PALETTE.waterDeep) },
@@ -1204,6 +1211,16 @@ export class VoxelRenderer implements Renderer {
       (uniforms['uAmbient']?.value as THREE.Color | undefined)?.copy(this.ambientColor);
       (uniforms['uFogColor']?.value as THREE.Color | undefined)?.copy(this.horizonColor);
       if (uniforms['uUnderwater']) uniforms['uUnderwater'].value = this.underwater ? 1 : 0;
+      // The campfire: one warm point light with a slow flicker, strongest as
+      // the sun goes down. No extra pass, so the frame cost stays flat.
+      const fire = this.fireSpot;
+      if (fire) {
+        const flicker = 1 + 0.1 * Math.sin(elapsed * 1.9) + 0.035 * Math.sin(elapsed * 4.7);
+        (uniforms['uFirePos']?.value as THREE.Vector3 | undefined)?.set(fire.x + 0.5, fire.y + 1, fire.z + 0.5);
+        if (uniforms['uFirePower']) uniforms['uFirePower'].value = flicker * (0.35 + 0.65 * night);
+      } else if (uniforms['uFirePower']) {
+        uniforms['uFirePower'].value = 0;
+      }
     }
 
     if (this.waterMaterial) {
