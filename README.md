@@ -1,14 +1,59 @@
 # VOXELFALL
 
-**Live game:** https://opencodepers.github.io/voxelfall/
+VOXELFALL is a voxel sandbox you play in the browser: one seed grows a painted
+valley with caves, a cherry village and weather, and you mine, craft, trade and
+build in it. The terrain, structures, mobs, particles and audio are all
+generated in code.
 
-VOXELFALL is a small voxel sandbox that runs in the browser. Walk a painted
-valley, climb snow peaks, follow a turquoise river, mine blocks, craft tools,
-meet wildlife and build in a cherry village.
+## Play it now
 
-The world, the structures and the audio are generated in code. Block art comes
-from an open-source texture pack, with a code-drawn atlas you can switch to in
-Settings under **Texture pack**.
+### ▶ <https://opencodepers.github.io/voxelfall/>
+
+## Screenshots
+
+All frames are taken from this build with the capture tools in `tools/capture`.
+
+![Village at noon: a cherry village, its houses and the campfire under a blue sky](docs/screens/village-noon.png)
+
+*Village at noon — the campfire on the plaza, houses you can walk into, wildlife on the meadow.*
+
+![Golden hour in the forest: low sun through timber on a hillside](docs/screens/forest-golden.png)
+
+*Forest at golden hour — low sun through the timber, long shadows on the slope.*
+
+![A cave pocket at night, lit by the cave field and the player's torch](docs/screens/cave-torch.png)
+
+*Cave interior at night. Honest note: the torch placement in this capture failed, so no torch is lit.*
+
+![The chest panel with 27 slots, hotbar below and the starter gift inside](docs/screens/chest-panel.png)
+
+*Chest panel — 27 slots, the starter gift inside, counts in the corner, hotbar below.*
+
+![The same chest panel on a 390 by 844 phone screen](docs/screens/chest-panel-phone.png)
+
+*Chest panel on a 390×844 phone — nine equal columns, nothing clipped.*
+
+## Features
+
+- **World.** Seed-based terrain with meadows, forest, snow peaks, a turquoise
+  river and twelve-chunk view distance.
+- **Caves.** Tunnels and rooms under the surface, checked on twenty seeds by
+  `tools/check/caves.mjs`.
+- **Village with interiors.** The spawn village has houses you can enter, a
+  campfire, a notice board and villagers to trade with.
+- **Weather.** Clear, rain and snow, with sky, fog and light changes.
+- **Animals.** Birds, herd animals, fireflies at dusk, and shades that chase you
+  in the dark.
+- **Crafting.** Thirteen recipes on a 3×3 grid that needs a crafting table for
+  the bigger items. Tools have tiers and durability.
+- **Chests.** Every chest holds 27 stacks, keyed by its block position, and its
+  contents are saved. A new chest still carries the starter gift.
+- **Trade.** Villagers trade logs for blankets, one trade per visit.
+- **Sound.** Procedural ambience and effects, started by your first click.
+- **Save.** One `localStorage` key with autosave every 60 seconds; a corrupt save
+  returns to the menu instead of crashing.
+- **Touch controls.** A move stick, a look pad and buttons, on by default for
+  coarse pointers.
 
 ## Play
 
@@ -125,6 +170,17 @@ Open the local URL that Vite prints. To make a production build:
 npm run build
 npm run preview
 ```
+
+## Licence
+
+The code in this repository has no licence file yet, so no reuse right is
+granted. Ask the owner before you copy it. The block textures are covered by the
+credit below.
+
+## Repo topics to set on GitHub
+
+`voxel` · `minecraft-like` · `threejs` · `webgl2` · `typescript` ·
+`browser-game` · `procedural-generation` · `sandbox` · `vite`
 
 ## Art credits
 
