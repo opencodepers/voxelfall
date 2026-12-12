@@ -14,6 +14,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer';
 import { launchBrowser, newWorld, openGame, sleep, startServer } from '../playthrough/harness.mjs';
+import { openWorld } from './rig.mjs';
 
 const SEED = 36657;
 const port = 4191;
@@ -81,7 +82,19 @@ async function probe(name) {
 
 /** Ask the world for a villager and open its trade panel. */
 async function openTrade() {
-  const found = await page.evaluate(() => (window.__vfVillagers ? window.__vfVillagers.list() : []));
+  // Villagers only publish near the village, so stand on the village site first.
+  const { world, sample } = await openWorld(SEED);
+  const site = world.spawnVillageSite(SEED, { sample: (x, z) => sample(x, z) });
+  if (site) {
+    await page.evaluate((q) => window.__vf.settle(Math.floor(q.x), Math.floor(q.z), 4), site);
+    await page.evaluate((q) => window.__vf.teleport(q.x + 0.5, q.y + 1, q.z + 0.5), site);
+  }
+  let found = [];
+  const deadline = Date.now() + 12000;
+  while (Date.now() < deadline && found.length === 0) {
+    await sleep(500);
+    found = await page.evaluate(() => (window.__vfVillagers ? window.__vfVillagers.list() : []));
+  }
   const villager = found[0] ?? null;
   if (!villager) return false;
   await page.evaluate((v) => window.__vf.teleport(v.x + 1.5, v.y, v.z + 1.5), villager);
@@ -122,7 +135,7 @@ try {
     await probe(`title-${size.name}`);
 
     await page.click('[data-action="play"]').catch(() => {});
-    await sleep(700);
+    await sleep(350);
     await shot(`loading-${size.name}`);
     await page.waitForFunction(() => window.__vf && window.__vf.ready(), { timeout: 300000 });
     await sleep(800);
@@ -217,7 +230,10 @@ try {
     await sleep(300);
 
     // Pause menu, then settings from it.
-    await page.keyboard.press('Escape');
+    // The key the game listens for: a keydown on the window with code Escape.
+    await page.evaluate(() =>
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true })),
+    );
     await sleep(600);
     const paused = await page.evaluate(() => Boolean(document.querySelector('[data-action="resume"]')));
     if (paused) {

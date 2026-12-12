@@ -43,7 +43,7 @@ export class MainMenuView {
             <span>Settings</span>${icon('settings')}
           </button>
         </div>
-        <p class="vf-note" data-status>${icon('cube')}Block textures: Pixel Perfection Fidelity by XSSheep, CC BY 4.0.</p>
+        <p class="vf-note" data-status></p>
       </div>
       <aside class="vf-card vf-menu__notes" aria-label="Controls">
         <p class="vf-label">Controls</p>

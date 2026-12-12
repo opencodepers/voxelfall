@@ -24,10 +24,10 @@
 .vf-crafting__column {
   flex: 1 1 280px;
   min-width: 0;
-  max-height: 440px;
+  /* Twelve whole rows: the list stops on a row boundary, not mid-row. */
+  max-height: 396px;
   overflow-y: auto;
   padding-right: 4px;
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
 }
 
 .vf-inv {
@@ -171,6 +171,26 @@
 @media (max-width: 860px) {
   .vf-inventory__columns {
     flex-direction: column;
+  }
+
+  /* One column: the panel body is the only scroller, so the recipe list is
+     never cut by a second scroll box. */
+  .vf-crafting__column {
+    max-height: none;
+  }
+}
+
+/* HUD: the held-item badge is a touch affordance, and the stats chip and the
+   info card collide at the top on a phone. */
+@media (min-width: 900px) {
+  .vf-hud__held {
+    display: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .vf-hud__stats {
+    display: none;
   }
 }
 

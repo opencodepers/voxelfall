@@ -60,28 +60,27 @@ async function placeOneChest(page, avoid = []) {
     }
   }
   console.log(`[chest] place: aimed cell ${cell ? `${cell.x},${cell.y},${cell.z}` : 'none'}`);
+  if (!cell) {
+    throw new Error('chest step 2: no air cell to aim at within reach');
+  }
   const placed = await page.evaluate(() => window.__vf.place());
-  // A chest already known must not answer for the new one.
-  const isAvoid = (c) => avoid.some((a) => a.x === c.x && a.y === c.y && a.z === c.z);
-  // The block appears in the world on a later frame, so poll up to 2 s.
+  // Watch the aimed cell itself: a chest is there or it is not, and the value
+  // tells us what filled the cell if the placement failed.
+  let at = null;
   const deadline = Date.now() + 2000;
-  const near = (p) => window.__vf.findBlocks(['chest'], Math.floor(p.x), Math.floor(p.z), 4);
-  let found = [];
-  while (Date.now() < deadline && found.length === 0) {
+  while (Date.now() < deadline) {
+    at = cell ? await page.evaluate((c) => window.__vf.blockAt(c.x, c.y, c.z), cell) : null;
+    if (at === 'chest') break;
     await wait(100);
-    found = (await page.evaluate(near, info)).filter((c) => !isAvoid(c));
   }
-  let where = found[0] ?? null;
-  if (!where && cell) {
-    const at = await page.evaluate((c) => window.__vf.blockAt(c.x, c.y, c.z), cell);
-    if (at === 'chest') where = cell;
-  }
+  const where = at === 'chest' ? cell : null;
   console.log(
-    `[chest] place: place() ${placed}, target cell ${cell ? `${cell.x},${cell.y},${cell.z}` : 'none'}, found ${where ? `${where.x},${where.y},${where.z}` : 'none'}`,
+    `[chest] place: place() ${placed}, cell ${cell ? `${cell.x},${cell.y},${cell.z}` : 'none'} holds ${at === null ? 'air' : at}, found ${where ? 'at that cell' : 'nothing'}`,
   );
   if (!where) {
-    const store = await page.evaluate(() => window.__vf.chestList?.() ?? 'no hook');
-    throw new Error(`chest step 2: no chest block after placing (store ${JSON.stringify(store)})`);
+    throw new Error(
+      `chest step 2: no chest after placing; cell ${cell ? `${cell.x},${cell.y},${cell.z}` : 'none'} holds ${at === null ? 'air' : at}`,
+    );
   }
   return { x: where.x, y: where.y, z: where.z };
 }
