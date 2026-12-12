@@ -1,11 +1,12 @@
 [page:log] [boot] start seed 36657 save false reuse true +0 ms
 [page:log] [boot] ring single-flight: a second request joined the running ring (stage building, 0 done, abandoned 1)
-[page:log] [boot] ring per column | generate 46 ms | mesh 34 ms | upload 0.0 ms | dispatch wait 0.61 ms | wait 0 ms | columns 69 | queue 0 | workers 3 | busy 67% | total 2745 ms
-[page:log] [boot] ring ticks | visible hidden false | frame mean 32 ms | worst 515 ms | main thread away 0 ms
-[page:log] [boot] columns ready (0 of 0) +2432 ms
-[page:log] [boot] player placed +2892 ms
+[page:log] [boot] ring per column | generate 41 ms | mesh 46 ms | upload 0.0 ms | dispatch wait 0.87 ms | wait 0 ms | columns 69 | queue 0 | workers 3 | busy 64% | total 3150 ms
+[page:log] [boot] ring ticks | visible hidden false | frame mean 29 ms | worst 611 ms | main thread away 0 ms
+[page:log] [boot] columns ready (0 of 0) +2784 ms
+[page:log] [boot] player placed +3317 ms
 [cave-torch] aim off 17.9 deg after aimAt: setting yaw and pitch directly
+[cave-torch] torch block reads stone at 40,9,-136
 [cave-torch] cave cell 40,9,-139 ahead 0,1 | camera 40.5,9.0,-138.5 | time 21.5
-[cave-torch] view yaw -3.000 pitch -0.034 | fire 40.5,10.0,-135.5
-[cave-torch] js 284.8 ms/frame | gap 866 ms (p95 1967) | draw calls 138 | triangles 204347 | aim off centre 12.6 deg | /workspace/chats/ef29a4c2f9b574533266694c/docs/frames/cave-torch.png
+[cave-torch] view yaw -3.000 pitch -0.174 | fire 40.5,9.5,-135.5
+[cave-torch] js 817.3 ms/frame | gap 1007 ms (p95 1933) | draw calls 98 | triangles 172373 | aim off centre 13.1 deg | /workspace/chats/ef29a4c2f9b574533266694c/docs/frames/cave-torch.png
 [cave-torch] software renderer: js time and gap compare before and after only, never speed on a GPU

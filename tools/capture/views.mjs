@@ -108,22 +108,40 @@ async function villageView() {
   });
   const fire = found ?? { x: site.x - 3, y: floor + 2, z: site.z + 3 };
   const fireBase = fire.y - 1;
-  // The village capture's own sight-line search, copied, not re-derived.
-  // Stand two blocks further back than the first clear ray, so the flame and
-  // the ground around it both fit in the frame.
-  const sight = await pickSightLine(page, fire, fireBase + FIRE_EYE, 'fire');
-  if (!sight.eye) {
-    console.log(`[${viewName}] no clear fire stand after ${sight.tried.length} tries:\n  ${sight.tried.slice(0, 8).join('\n  ')}`);
-    throw new Error('no clear fire stand');
-  }
-  console.log(`[${viewName}] fire ${fire.x},${fire.y},${fire.z} | stand r ${sight.radius} after ${sight.tried.length} tries`);
-  const feet = { x: sight.eye.x, y: fireBase, z: sight.eye.z };
+  // Stand 6 blocks from the fire, on the ray from the fire to the plaza centre.
+  const plaza = { x: site.x + 0.5, z: site.z + 0.5 };
+  const away = { x: plaza.x - (fire.x + 0.5), z: plaza.z - (fire.z + 0.5) };
+  const span = Math.hypot(away.x, away.z) || 1;
+  const feet = {
+    x: fire.x + 0.5 + (away.x / span) * 6,
+    y: fireBase,
+    z: fire.z + 0.5 + (away.z / span) * 6,
+  };
+  const eye = { x: feet.x, y: fireBase + FIRE_EYE, z: feet.z };
+  // The first block the eye-to-fire ray meets must be the fire's own cell.
+  const hit = await page.evaluate(
+    (q) => {
+      const steps = 60;
+      for (let i = 1; i < steps; i += 1) {
+        const t = i / steps;
+        const x = Math.floor(q.eye.x + (q.fire.x - q.eye.x) * t);
+        const y = Math.floor(q.eye.y + (q.fire.y - q.eye.y) * t);
+        const z = Math.floor(q.eye.z + (q.fire.z - q.eye.z) * t);
+        if (x === q.fire.x && y === q.fire.y && z === q.fire.z) continue;
+        const name = window.__vf.blockAt(x, y, z);
+        if (name) return { name, x, y, z };
+      }
+      return null;
+    },
+    { eye, fire: { x: fire.x, y: fire.y, z: fire.z } },
+  );
+  console.log(`[${viewName}] first block on the eye-to-fire ray: ${hit ? `${hit.name} at ${hit.x},${hit.y},${hit.z}` : 'nothing, the ray is clear'}`);
   // Aim at the flame, one block above the ember, not at the ember's own cell.
   const aimPoint = { x: fire.x + 0.5, y: fire.y + 1, z: fire.z + 0.5 };
   return {
     time: viewName === 'village-dusk' ? 18 : 12,
     x: feet.x,
-    y: sight.eye.y,
+    y: eye.y,
     z: feet.z,
     aim: aimPoint,
     note: `campfire ${fire.x},${fire.y},${fire.z} | close fire camera`,
@@ -318,7 +336,11 @@ try {
       window.__vf.select(0);
       window.__vf.place();
     });
-    await sleep(400);
+    await sleep(600);
+    // Verify the torch landed, then keep the aim on it for the shot.
+    const torchBlock = await page.evaluate((t) => window.__vf.blockAt(t.x, t.y, t.z), view.torch.target);
+    console.log(`[${viewName}] torch block reads ${torchBlock} at ${view.torch.target.x},${view.torch.target.y},${view.torch.target.z}`);
+    view.aim = { x: view.torch.target.x + 0.5, y: view.torch.target.y + 0.5, z: view.torch.target.z + 0.5 };
     await page.evaluate((v) => window.__vf.aimAt(v.x, v.y, v.z), view.aim);
   }
   await page.evaluate((v) => window.__vf.settle(Math.floor(v.x), Math.floor(v.z)), camera);

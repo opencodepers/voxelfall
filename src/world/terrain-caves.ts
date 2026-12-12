@@ -37,8 +37,21 @@ function gateFor(seed: number): Gate {
   return gate;
 }
 
+/** Column answers, so one column costs five terrain samples once, not per block. */
+const waterColumns = new Map<string, boolean>();
+
 /** True where a cave would be too close to water, so the channel stays sealed. */
 function nearWater(seed: number, x: number, z: number): boolean {
+  const key = `${seed}:${x}:${z}`;
+  const cached = waterColumns.get(key);
+  if (cached !== undefined) return cached;
+  const answer = nearWaterUncached(seed, x, z);
+  if (waterColumns.size > 40000) waterColumns.clear();
+  waterColumns.set(key, answer);
+  return answer;
+}
+
+function nearWaterUncached(seed: number, x: number, z: number): boolean {
   if (sampleTerrain(seed, x, z).river > 0.25) return true;
   return (
     sampleTerrain(seed, x + 6, z).river > 0.25 ||
