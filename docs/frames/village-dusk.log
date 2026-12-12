@@ -1,12 +1,12 @@
 [page:log] [boot] start seed 36657 save false reuse true +0 ms
 [page:log] [boot] ring single-flight: a second request joined the running ring (stage building, 0 done, abandoned 1)
-[page:log] [boot] ring per column | generate 52 ms | mesh 52 ms | upload 0.0 ms | dispatch wait 0.61 ms | wait 0 ms | columns 69 | queue 0 | workers 3 | busy 60% | total 4038 ms
-[page:log] [boot] ring ticks | visible hidden false | frame mean 182 ms | worst 938 ms | main thread away 0 ms
-[page:log] [boot] columns ready (0 of 0) +3557 ms
-[page:log] [boot] player placed +4021 ms
+[page:log] [boot] ring per column | generate 43 ms | mesh 35 ms | upload 0.1 ms | dispatch wait 0.64 ms | wait 0 ms | columns 69 | queue 0 | workers 3 | busy 66% | total 2720 ms
+[page:log] [boot] ring ticks | visible hidden false | frame mean 36 ms | worst 526 ms | main thread away 1 ms
+[page:log] [boot] columns ready (0 of 0) +2347 ms
+[page:log] [boot] player placed +2810 ms
 [village-dusk] first block on the eye-to-fire ray: nothing, the ray is clear
 [village-dusk] aim off 11.4 deg after aimAt: setting yaw and pitch directly
 [village-dusk] campfire -3,32,-61 | close fire camera | camera 1.7,31.0,-64.7 | time 18
 [village-dusk] view yaw 2.356 pitch 0.063 | fire -2.5,33.0,-60.5
-[village-dusk] js 1378.5 ms/frame | gap 897 ms (p95 2417) | draw calls 129 | triangles 97539.66666666667 | aim off centre 0.0 deg | /workspace/chats/ef29a4c2f9b574533266694c/docs/frames/village-dusk.png
+[village-dusk] js 1475.1 ms/frame | gap 876 ms (p95 1967) | draw calls 128 | triangles 100733.66666666667 | aim off centre 0.0 deg | /workspace/chats/ef29a4c2f9b574533266694c/docs/frames/village-dusk.png
 [village-dusk] software renderer: js time and gap compare before and after only, never speed on a GPU

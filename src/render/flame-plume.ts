@@ -54,14 +54,21 @@ const FRAGMENT = /* glsl */ `
     float r = dot(d, d);
     if (r > 0.25) discard;
     float soft = smoothstep(0.25, 0.02, r);
-    // Embers, not a lamp: deep orange at the base, fading to dark smoke grey at
-    // the tip. No cream anywhere, so the plume never reads as a pale panel.
-    vec3 core = vec3(1.0, 0.62, 0.20);
-    vec3 orange = vec3(0.78, 0.20, 0.02);
-    vec3 grey = vec3(0.22, 0.21, 0.20);
+    // Embers, not a lamp: a warm core with a dark rim, deep orange at the base
+    // and dark grey at the tip. The colours are capped below cream, so neither
+    // the sun nor the lit ground can push the plume to a pale column.
+    vec3 hot = vec3(1.0, 0.52, 0.11);
+    vec3 mid = vec3(0.72, 0.20, 0.03);
+    vec3 tip = vec3(0.15, 0.14, 0.13);
     float rise = clamp(vRise, 0.0, 1.0);
-    vec3 colour = vSmoke > 0.5 ? grey : mix(mix(core, orange, rise), grey, smoothstep(0.55, 1.0, rise));
-    float alpha = vSmoke > 0.5 ? 0.09 * soft : soft * (0.46 - 0.34 * rise);
+    vec3 body = mix(hot, mid, smoothstep(0.0, 0.55, rise));
+    body = mix(body, tip, smoothstep(0.5, 1.0, rise));
+    // A dark rim: the middle of the puff is the bright part, the edge falls off.
+    float rim = smoothstep(0.02, 0.24, r);
+    vec3 colour = vSmoke > 0.5 ? tip : mix(body * 0.4, body, 1.0 - rim);
+    float alpha = vSmoke > 0.5
+      ? 0.10 * soft
+      : soft * (0.9 - 0.62 * rise) * (1.0 - rim * 0.55);
     gl_FragColor = vec4(colour, alpha);
   }
 `;
@@ -104,7 +111,8 @@ export function createFlamePlume(): FlamePlume {
     fragmentShader: FRAGMENT,
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    // Normal alpha, not additive: additive over lit ground washed to cream.
+    blending: THREE.NormalBlending,
   });
 
   const points = new THREE.Points(geometry, material);
