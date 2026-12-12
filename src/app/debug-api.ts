@@ -124,6 +124,14 @@ export interface DebugApi {
     z: number,
     timeoutMs?: number,
   ): Promise<{ x: number; z: number; loaded: number; ms: number }>;
+  /** A standable cave cell with a roof, two air cells ahead and a wall. */
+  findCave(): {
+    x: number;
+    y: number;
+    z: number;
+    ahead: { dx: number; dz: number };
+    torch: { x: number; y: number; z: number };
+  } | null;
   findBlocks(
     names: string[],
     centreX: number,

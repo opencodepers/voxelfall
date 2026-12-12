@@ -168,11 +168,29 @@ async function forestView() {
   throw new Error(`no clear cell around the timber cluster after ${tried.length} attempts`);
 }
 
-/**
- * The cave view: a roofed pocket with a torch on the wall. This is a built
- * overhang under a village eave, not a natural cave.
- */
+/** The cave view: a real cave cell from __vf.findCave, torch on the wall. */
 async function caveView() {
+  const found = await page.evaluate(() => window.__vf.findCave());
+  if (!found) {
+    console.log('[cave-torch] no standable cave cell in the loaded chunks: no frame');
+    return null;
+  }
+  const ahead = found.ahead;
+  return {
+    time: 21.5,
+    x: found.x + 0.5,
+    y: found.y + 1.62,
+    z: found.z + 0.5,
+    aim: { x: found.x + 0.5 + ahead.dx * 3, y: found.y + 1, z: found.z + 0.5 + ahead.dz * 3 },
+    torch: { target: { x: found.torch.x, y: found.torch.y, z: found.torch.z } },
+    note: `cave cell ${found.x},${found.y},${found.z} ahead ${ahead.dx},${ahead.dz}`,
+  };
+}
+
+/**
+ * The old built-overhang cave view, kept for a world without cave cells.
+ */
+async function overhangView() {
   const { world, sample } = await openWorld(seed);
   const site = world.spawnVillageSite(seed, { sample: (x, z) => sample(x, z) });
   if (!site) throw new Error('no village for the overhang');
@@ -251,7 +269,17 @@ try {
   await newWorld(page, String(seed));
   await sleep(1200);
 
-  const view = viewName === 'forest-golden' ? await forestView() : await villageView();
+  const view =
+    viewName === 'forest-golden'
+      ? await forestView()
+      : viewName === 'cave-torch'
+        ? await caveView()
+        : await villageView();
+  if (!view) {
+    console.log(`[${viewName}] no view for this seed`);
+    process.exitCode = 1;
+    throw new Error('no view');
+  }
   const camera = {
     time: Number(arg('time', String(view.time))),
     x: Number(arg('x', String(view.x))),

@@ -35,6 +35,7 @@ type PlayProbes = Pick<
   | 'preset'
   | 'settle'
   | 'waitBuilt'
+  | 'findCave'
   | 'findBlocks'
 >;
 
@@ -180,6 +181,37 @@ export function createPlayProbes(view: AppView): PlayProbes {
         }
         await new Promise((done) => window.setTimeout(done, 100));
       }
+    },
+    findCave: () => {
+      const manager = view.manager;
+      if (!manager) return null;
+      const spawn = view.spawnPoint;
+      const air = (x: number, y: number, z: number) => manager.getBlock(x, y, z) === 0;
+      const solid = (x: number, y: number, z: number) => manager.getBlock(x, y, z) !== 0;
+      const dirs: Array<[number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      for (let radius = 6; radius <= 46; radius += 2) {
+        for (let step = 0; step < 60; step += 1) {
+          const angle = (step / 60) * Math.PI * 2;
+          const x = Math.round(spawn.x + Math.cos(angle) * radius);
+          const z = Math.round(spawn.z + Math.sin(angle) * radius);
+          for (let y = 6; y <= 24; y += 1) {
+            if (!air(x, y, z) || !air(x, y + 1, z)) continue;
+            if (!solid(x, y + 2, z) || !solid(x, y - 1, z)) continue;
+            for (const [dx, dz] of dirs) {
+              if (!air(x + dx, y, z + dz) || !air(x + dx * 2, y, z + dz * 2)) continue;
+              if (!solid(x + dx * 3, y, z + dz * 3)) continue;
+              return {
+                x,
+                y,
+                z,
+                ahead: { dx, dz },
+                torch: { x: x + dx * 3, y, z: z + dz * 3 },
+              };
+            }
+          }
+        }
+      }
+      return null;
     },
     findBlocks: (names, centreX, centreZ, radius) => {
       const manager = view.manager;
