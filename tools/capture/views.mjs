@@ -109,6 +109,8 @@ async function villageView() {
   const fire = found ?? { x: site.x - 3, y: floor + 2, z: site.z + 3 };
   const fireBase = fire.y - 1;
   // The village capture's own sight-line search, copied, not re-derived.
+  // Stand two blocks further back than the first clear ray, so the flame and
+  // the ground around it both fit in the frame.
   const sight = await pickSightLine(page, fire, fireBase + FIRE_EYE, 'fire');
   if (!sight.eye) {
     console.log(`[${viewName}] no clear fire stand after ${sight.tried.length} tries:\n  ${sight.tried.slice(0, 8).join('\n  ')}`);
@@ -116,7 +118,8 @@ async function villageView() {
   }
   console.log(`[${viewName}] fire ${fire.x},${fire.y},${fire.z} | stand r ${sight.radius} after ${sight.tried.length} tries`);
   const feet = { x: sight.eye.x, y: fireBase, z: sight.eye.z };
-  const aimPoint = { x: fire.x + 0.5, y: fire.y + 0.5, z: fire.z + 0.5 };
+  // Aim at the flame, one block above the ember, not at the ember's own cell.
+  const aimPoint = { x: fire.x + 0.5, y: fire.y + 1, z: fire.z + 0.5 };
   return {
     time: viewName === 'village-dusk' ? 18 : 12,
     x: feet.x,
@@ -263,8 +266,9 @@ try {
   const aimError = await page.evaluate((target) => {
     const report = window.__vf.target();
     const info = window.__vf.info();
+    const eyeY = info.y + 1.62;
     const dx = target.x - info.x;
-    const dy = target.y - info.y;
+    const dy = target.y - eyeY;
     const dz = target.z - info.z;
     const want = { yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)) };
     const have = report ? { yaw: report.yaw, pitch: report.pitch } : null;
@@ -303,8 +307,9 @@ try {
     if (!report) return 999;
     const info = window.__vf.info();
     const d = report.direction;
+    const eyeY = info.y + 1.62;
     const dx = target.x - info.x;
-    const dy = target.y - info.y;
+    const dy = target.y - eyeY;
     const dz = target.z - info.z;
     const dot = (d.x * dx + d.y * dy + d.z * dz) / (Math.hypot(d.x, d.y, d.z) * Math.hypot(dx, dy, dz));
     return (Math.acos(Math.max(-1, Math.min(1, dot))) * 180) / Math.PI;
@@ -312,7 +317,14 @@ try {
   const stats = await measure();
   const file = join(outDir, `${viewName}.png`);
   await page.screenshot({ path: file });
-  console.log(`[${viewName}] ${view.note} | camera ${eye.x.toFixed(1)},${eye.y.toFixed(1)},${eye.z.toFixed(1)} | time ${camera.time}`);
+  const look = await page.evaluate(() => window.__vf.target());
+  console.log(
+    `[${viewName}] ${view.note} | camera ${eye.x.toFixed(1)},${eye.y.toFixed(1)},${eye.z.toFixed(1)} | time ${camera.time}`,
+  );
+  console.log(
+    `[${viewName}] view yaw ${(look?.yaw ?? 0).toFixed(3)} pitch ${(look?.pitch ?? 0).toFixed(3)} ` +
+      `| fire ${view.aim.x.toFixed(1)},${view.aim.y.toFixed(1)},${view.aim.z.toFixed(1)}`,
+  );
   console.log(
     `[${viewName}] js ${stats.jsMs.toFixed(1)} ms/frame | gap ${stats.gapMs.toFixed(0)} ms (p95 ${stats.p95.toFixed(0)}) ` +
       `| draw calls ${stats.drawCalls} | triangles ${stats.triangles} | aim off centre ${angle.toFixed(1)} deg | ${file}`,

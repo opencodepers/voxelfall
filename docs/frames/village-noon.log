@@ -1,11 +1,12 @@
 [page:log] [boot] start seed 36657 save false reuse true +0 ms
 [page:log] [boot] ring single-flight: a second request joined the running ring (stage building, 0 done, abandoned 1)
-[page:log] [boot] ring per column | generate 53 ms | mesh 31 ms | upload 0.0 ms | dispatch wait 0.67 ms | wait 0 ms | columns 69 | queue 0 | workers 3 | busy 71% | total 2716 ms
-[page:log] [boot] ring ticks | visible hidden false | frame mean 36 ms | worst 483 ms | main thread away 0 ms
-[page:log] [boot] columns ready (0 of 0) +2310 ms
-[page:log] [boot] player placed +2783 ms
+[page:log] [boot] ring per column | generate 48 ms | mesh 32 ms | upload 0.0 ms | dispatch wait 0.42 ms | wait 0 ms | columns 69 | queue 0 | workers 3 | busy 65% | total 2816 ms
+[page:log] [boot] ring ticks | visible hidden false | frame mean 30 ms | worst 581 ms | main thread away 21 ms
+[page:log] [boot] columns ready (0 of 0) +2451 ms
+[page:log] [boot] player placed +2930 ms
 [village-noon] fire -3,32,-61 | stand r 3 after 0 tries
-[village-noon] aim off 29.4 deg after aimAt: setting yaw and pitch directly
+[village-noon] aim off 23.1 deg after aimAt: setting yaw and pitch directly
 [village-noon] campfire -3,32,-61 | close fire camera | camera 0.5,31.0,-60.5 | time 12
-[village-noon] js 1541.5 ms/frame | gap 905 ms (p95 2567) | draw calls 200 | triangles 287869.6666666667 | aim off centre 0.0 deg | /workspace/chats/ef29a4c2f9b574533266694c/docs/frames/village-noon.png
+[village-noon] view yaw 1.571 pitch 0.126 | fire -2.5,33.0,-60.5
+[village-noon] js 1780.4 ms/frame | gap 1013 ms (p95 1983) | draw calls 126 | triangles 283905.6666666667 | aim off centre 0.0 deg | /workspace/chats/ef29a4c2f9b574533266694c/docs/frames/village-noon.png
 [village-noon] software renderer: js time and gap compare before and after only, never speed on a GPU

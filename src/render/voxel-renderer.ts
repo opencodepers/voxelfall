@@ -106,6 +106,9 @@ export class VoxelRenderer implements Renderer {
   private bloomPass: UnrealBloomPass | null = null;
   /** The ember block the plume sits on, for the campfire light. */
   private fireSpot: { x: number; y: number; z: number } | null = null;
+  /** Smoke colours: cold grey at the top, ember at the base of the fire. */
+  private readonly smokeBase = new THREE.Color(PALETTE.fog);
+  private readonly smokeWarm = new THREE.Color(PALETTE.ember);
   private gradePass: ShaderPass | null = null;
   private fxaaPass: ShaderPass | null = null;
 
@@ -369,6 +372,22 @@ export class VoxelRenderer implements Renderer {
       }
       view.group.position.set(mob.position.x, mob.position.y, mob.position.z);
       view.group.rotation.y = mob.yaw;
+      // A smoke puff takes the fire's warm light: full warmth at the base,
+      // greyer as it rises, and gone past eight blocks. Every puff owns its
+      // own material, so one colour per puff is free and adds no pass.
+      const fire = this.fireSpot;
+      if (fire && (mob.kind as string) === 'particle:fog') {
+        const dx = mob.position.x - (fire.x + 0.5);
+        const dy = mob.position.y - (fire.y + 1);
+        const dz = mob.position.z - (fire.z + 0.5);
+        const distance = Math.hypot(dx, dy, dz);
+        const falloff = Math.max(0, 1 - Math.max(0, distance - 1.5) / 6.5);
+        const low = Math.max(0, 1 - Math.max(0, dy) / 3);
+        const material = (view.group.children[0] as THREE.Mesh | undefined)?.material;
+        if (material instanceof THREE.MeshBasicMaterial) {
+          material.color.copy(this.smokeBase).lerp(this.smokeWarm, falloff * low);
+        }
+      }
       const flash = mob.flash ?? 0;
       view.group.scale.setScalar(1 + flash * 0.08);
       animateMobModel(view.group, mob.kind, this.elapsed, true);
