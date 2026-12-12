@@ -41,10 +41,16 @@ type PlayProbes = Pick<
   | 'chestAt'
   | 'moveItem'
   | 'findBlocks'
+  | 'setSelectionVisible'
 >;
 
 export function createPlayProbes(view: AppView): PlayProbes {
   return {
+    /** Capture-only: hide the aimed-block wireframe and the hover outline. */
+    setSelectionVisible: (visible) => {
+      view.renderer.setBlockSelectionVisible?.(visible);
+      return true;
+    },
     setInventory: (stacks) => {
       const model = view.inventoryModel;
       model.slots.fill(null);

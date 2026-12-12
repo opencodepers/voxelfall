@@ -75,6 +75,8 @@ function smoothstep(edge0: number, edge1: number, value: number): number {
 }
 
 export class VoxelRenderer implements Renderer {
+  /** True while a capture tool has asked for the block overlay to stay hidden. */
+  private selectionHidden = false;
   /** The campfire flame, made on the first frame that has a fire. */
   private flameLayer: FlameLayer | null = null;
   private readonly scene = new THREE.Scene();
@@ -443,12 +445,22 @@ export class VoxelRenderer implements Renderer {
     return material;
   }
 
+  /**
+   * Capture switch. Off by default, so play keeps the aimed-block wireframe and
+   * the hover outline exactly as before; a capture tool turns it on and takes
+   * the whole overlay out of the frame.
+   */
+  setBlockSelectionVisible(visible: boolean): void {
+    this.selectionHidden = !visible;
+    if (!visible && this.selectionGroup) this.selectionGroup.visible = false;
+  }
+
   setBlockSelection(selection: BlockSelection | null): void {
     const group = this.selectionGroup;
     if (!group || !this.targetOutline || !this.placementOutline || !this.crackMesh) return;
 
-    group.visible = Boolean(selection);
-    if (!selection) return;
+    group.visible = !this.selectionHidden && Boolean(selection);
+    if (!selection || this.selectionHidden) return;
 
     const target = selection.target;
     const placement = selection.placement;

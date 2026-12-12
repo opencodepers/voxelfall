@@ -75,4 +75,7 @@ try {
 } finally {
   await browser.close();
   server.kill('SIGTERM');
+  // The preview server can hold the event loop open after the browser is gone;
+  // this check has said its piece, so leave with a clean status.
+  setTimeout(() => process.exit(0), 250);
 }

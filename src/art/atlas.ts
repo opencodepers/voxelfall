@@ -375,16 +375,14 @@ const torch: Paint = (p) => {
   }
   p.set(6, 10, 'bark');
   p.set(9, 9, 'bark');
-  p.set(7, 2, 'emberLight');
-  p.set(8, 2, 'ember');
-  p.set(6, 3, 'ember');
-  p.set(7, 3, 'sunGold');
-  p.set(8, 3, 'emberLight');
-  p.set(9, 3, 'ember');
-  p.set(7, 4, 'ember');
-  p.set(8, 4, 'emberDeep');
-  p.set(6, 5, 'emberDeep');
-  p.set(9, 5, 'emberDeep');
+  // A small warm flame: two pinned rows of ember, no cream highlight, so the
+  // sprite never reads as a pale card at close range.
+  p.set(7, 2, 'ember');
+  p.set(8, 2, 'emberDeep');
+  p.set(6, 3, 'emberDeep');
+  p.set(7, 3, 'ember');
+  p.set(8, 3, 'ember');
+  p.set(9, 3, 'emberDeep');
 };
 
 /**

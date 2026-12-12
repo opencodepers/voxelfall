@@ -184,9 +184,12 @@ export function meshChunk(
         // thinner than the cell, and nudged by a per-block hash so the field of
         // them never lines up. Same two planes, no extra meshes.
         const plant = definition.name === 'wildflowers';
+        // A torch is a small flame on a stick, not a full-block card: it keeps
+        // the cell's base but stands narrower and a little shorter than a block.
+        const torchBlock = definition.name === 'torch';
         const lift = plant ? 0.03 : 0;
-        const top = y + 1;
-        const half = plant ? 0.19 : 0.35;
+        const top = torchBlock ? y + 0.82 : y + 1;
+        const half = plant ? 0.19 : torchBlock ? 0.22 : 0.35;
         const dither = plant ? (hashBlock(worldX, worldY, worldZ, 71) - 0.5) * 0.1 : 0;
         const centreX = 0.5 + dither;
         const centreZ = 0.5 - dither * 0.7;

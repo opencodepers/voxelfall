@@ -71,6 +71,8 @@ const server = await startServer(port);
 const browser = await launchBrowser(puppeteer);
 try {
   const page = await openGame(browser, port, 'debug=1&quality=high');
+  // Capture-only: no aimed-block wireframe or hover outline in a frame.
+  await page.evaluate(() => window.__vf.setSelectionVisible?.(false));
   await page.setViewport({ width: 1280, height: HEIGHT, deviceScaleFactor: 1 });
   await newWorld(page, String(SEED));
   await sleep(1200);
