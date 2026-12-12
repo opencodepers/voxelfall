@@ -1,12 +1,25 @@
 [page:log] [boot] start seed 36657 save false reuse true +0 ms
 [page:log] [boot] ring single-flight: a second request joined the running ring (stage building, 0 done, abandoned 1)
-[page:log] [boot] ring per column | generate 43 ms | mesh 35 ms | upload 0.1 ms | dispatch wait 0.64 ms | wait 0 ms | columns 69 | queue 0 | workers 3 | busy 66% | total 2720 ms
-[page:log] [boot] ring ticks | visible hidden false | frame mean 36 ms | worst 526 ms | main thread away 1 ms
-[page:log] [boot] columns ready (0 of 0) +2347 ms
-[page:log] [boot] player placed +2810 ms
-[village-dusk] first block on the eye-to-fire ray: nothing, the ray is clear
-[village-dusk] aim off 11.4 deg after aimAt: setting yaw and pitch directly
-[village-dusk] campfire -3,32,-61 | close fire camera | camera 1.7,31.0,-64.7 | time 18
-[village-dusk] view yaw 2.356 pitch 0.063 | fire -2.5,33.0,-60.5
-[village-dusk] js 1475.1 ms/frame | gap 876 ms (p95 1967) | draw calls 128 | triangles 100733.66666666667 | aim off centre 0.0 deg | /workspace/chats/ef29a4c2f9b574533266694c/docs/frames/village-dusk.png
-[village-dusk] software renderer: js time and gap compare before and after only, never speed on a GPU
+[page:log] [boot] ring per column | generate 37 ms | mesh 31 ms | upload 0.0 ms | dispatch wait 0.47 ms | wait 0 ms | columns 69 | queue 0 | workers 3 | busy 69% | total 2302 ms
+[page:log] [boot] ring ticks | visible hidden false | frame mean 26 ms | worst 403 ms | main thread away 0 ms
+[page:log] [boot] columns ready (0 of 0) +1943 ms
+[page:log] [boot] player placed +2414 ms
+[village-dusk] campfire -3,32,-61 | eye 1.74,32.62,-64.74
+[village-dusk] aim yaw 2.356 pitch 0.063 | direction -0.706,0.063,0.706
+[village-dusk] ray centre: emberore at -3,32,-61, distance 5.35 blocks, face 96 px for one block
+[village-dusk] ray 2 deg left: emberore at -3,32,-61, distance 5.50 blocks, face 93 px for one block
+[village-dusk] ray 2 deg right: emberore at -3,32,-61, distance 5.50 blocks, face 93 px for one block
+[village-dusk] ray 2 deg up: nothing within 30 blocks
+[village-dusk] flame plume: anchor -2.50,33.00,-60.50 | 74 points | visible true inScene true | distance 6.01 blocks
+[village-dusk] flame plume size: one point 7.7 px | plume height 1.05 blocks = 90 px | plume width 0.45 blocks = 38 px
+[village-dusk] flame first points (local): 0.07,0.11,0.04 | -0.14,0.21,-0.12 | 0.07,0.04,0.01
+[village-dusk] smoke puffs: no __vfMobs list is published, so no puff positions can be read
+[village-dusk] pixel row 340: -100:timber@-3,33,-58 | -50:air | 0:air | 50:air | 100:air
+[village-dusk] pixel row 380: -100:torch@-2,32,-60 | -50:emberore@-3,32,-61 | 0:emberore@-3,32,-61 | 50:emberore@-3,32,-61 | 100:air
+[village-dusk] pixel row 420: -100:torch@-2,32,-60 | -50:emberore@-3,32,-61 | 0:emberore@-3,32,-61 | 50:emberore@-3,32,-61 | 100:air
+[village-dusk] pixel row 460: -100:timber@-2,31,-61 | -50:stone@-2,31,-62 | 0:stone@-2,31,-62 | 50:stone@-2,31,-62 | 100:stone@-3,31,-62
+[village-dusk] pixel row 500: -100:timber@-2,31,-61 | -50:stone@-2,31,-62 | 0:stone@-2,31,-62 | 50:stone@-2,31,-62 | 100:stone@-3,31,-62
+[village-dusk] frame pale pixels: box 297,353 to 921,667 (625 x 315 px, 2926 pixels)
+[village-dusk] frame pale box height 315 px = 35.1 deg | centre x -31 px from the middle
+[village-dusk] colour over the flame anchor rows 300-350: 225,184,80 | beside it: 209,168,112
+[village-dusk] frame written to /workspace/chats/ef29a4c2f9b574533266694c/docs/frames/village-dusk.png
