@@ -21,9 +21,13 @@ All frames are taken from this build with the capture tools in `tools/capture`.
 
 *Forest at golden hour — low sun through a timber cluster, camera six blocks back from the trunk.*
 
-![The chest panel with 27 slots, hotbar below and the starter gift inside](docs/screens/chest-panel.png)
+![A cave pocket at night with a lit torch on the wall](docs/screens/cave-torch.png)
 
-*Chest panel at 1280×720 — three stacks in the chest, counts in the corner, hotbar below.*
+*Cave interior at night — a torch placed on a wall cell at `40,9,-140`, read back with `blockAt` before the shot.*
+
+![The chest panel with a full 27 slots, hotbar below](docs/screens/chest-panel.png)
+
+*Chest panel at 1280×720 — all 27 slots full, counts in the corner, hotbar below.*
 
 ![The same chest panel on a 390 by 844 phone screen](docs/screens/chest-panel-phone.png)
 

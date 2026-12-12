@@ -115,43 +115,67 @@ try {
     await page.evaluate((q) => window.__vf.teleport(q.x + 0.5, q.y, q.z + 0.5), cave);
     await page.evaluate((q) => window.__vf.settle(q.x, q.z, 2), cave);
     await sleep(900);
-    const target = { x: cave.torch.x, y: cave.torch.y, z: cave.torch.z };
-    await page.evaluate((t) => window.__vf.aimAt(t.x, t.y, t.z), target);
-    await sleep(300);
-    await page.evaluate(() => {
-      window.__vf.setInventory([{ itemId: 'block:torch', count: 4 }]);
-      window.__vf.select(0);
-    });
-    await sleep(200);
-    await page.evaluate((t) => window.__vf.aimAt(t.x, t.y, t.z), target);
-    await page.evaluate(() => window.__vf.place());
-    await sleep(800);
-    const at = await page.evaluate((t) => window.__vf.blockAt(t.x, t.y, t.z), target);
-    const adjacent = await page.evaluate((t) => {
-      const corners = [
-        { x: t.x + 1, y: t.y, z: t.z },
-        { x: t.x - 1, y: t.y, z: t.z },
-        { x: t.x, y: t.y, z: t.z + 1 },
-        { x: t.x, y: t.y, z: t.z - 1 },
-      ];
-      for (const cell of corners) {
-        if (window.__vf.blockAt(cell.x, cell.y, cell.z) === 'torch') return cell;
-      }
-      return null;
-    }, target);
-    say(`cave: torch cell ${target.x},${target.y},${target.z} holds ${at === null ? 'air' : at} | neighbour torch ${adjacent ? `${adjacent.x},${adjacent.y},${adjacent.z}` : 'none'}`);
-    if (at === 'torch' || adjacent) {
-      const lit = at === 'torch' ? target : adjacent;
-      await page.evaluate((t) => window.__vf.aimAt(t.x, t.y, t.z), lit);
+    // Try four walls around the cave cell: each place is a real click path, and
+    // the block is read back before any frame is written.
+    const walls = [
+      { x: cave.x + cave.ahead.dx, y: cave.y, z: cave.z + cave.ahead.dz },
+      { x: cave.x - cave.ahead.dx, y: cave.y, z: cave.z - cave.ahead.dz },
+      { x: cave.x + cave.ahead.dz, y: cave.y, z: cave.z - cave.ahead.dx },
+      { x: cave.x - cave.ahead.dz, y: cave.y, z: cave.z + cave.ahead.dx },
+    ];
+    let lit = null;
+    for (let index = 0; index < walls.length && !lit; index += 1) {
+      const wall = walls[index];
+      const wallBlock = await page.evaluate((t) => window.__vf.blockAt(t.x, t.y, t.z), wall);
+      await page.evaluate(() => {
+        window.__vf.setInventory([{ itemId: 'block:torch', count: 4 }]);
+        window.__vf.select(0);
+      });
+      await page.evaluate((t) => window.__vf.aimAt(t.x, t.y, t.z), wall);
+      await sleep(300);
+      const placed = await page.evaluate(() => window.__vf.place());
+      await sleep(700);
+      const found = await page.evaluate((t) => {
+        for (let dx = -2; dx <= 2; dx += 1) {
+          for (let dy = -1; dy <= 2; dy += 1) {
+            for (let dz = -2; dz <= 2; dz += 1) {
+              const cell = { x: t.x + dx, y: t.y + dy, z: t.z + dz };
+              if (window.__vf.blockAt(cell.x, cell.y, cell.z) === 'torch') return cell;
+            }
+          }
+        }
+        return null;
+      }, wall);
+      say(
+        `cave wall ${index + 1}: cell ${wall.x},${wall.y},${wall.z} is ${wallBlock === null ? 'air' : wallBlock} | place() ${placed} | torch found ${found ? `${found.x},${found.y},${found.z}` : 'none'}`,
+      );
+      if (found) lit = found;
+    }
+    if (lit) {
+      // Stand three blocks back along z, eye at cell height + 1.62.
+      const camera = { x: lit.x + 0.5, y: lit.y, z: lit.z + 3.5 };
+      await page.evaluate((v) => window.__vf.teleport(v.x, v.y, v.z), camera);
+      await page.evaluate((v) => window.__vf.settle(Math.floor(v.x), Math.floor(v.z), 2), camera);
+      await sleep(700);
+      const want = await page.evaluate((t) => {
+        const info = window.__vf.info();
+        const eyeY = info.y + 1.62;
+        const dx = t.x + 0.5 - info.x;
+        const dy = t.y + 0.5 - eyeY;
+        const dz = t.z + 0.5 - info.z;
+        return { yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)) };
+      }, lit);
+      await page.evaluate((v) => window.__vf.look(v.yaw, v.pitch), want);
       await sleep(900);
       const check = await page.evaluate((t) => window.__vf.blockAt(t.x, t.y, t.z), lit);
+      say(`cave: aiming at torch ${lit.x},${lit.y},${lit.z}, block reads ${check}`);
       if (check === 'torch') {
         await shot('cave-torch');
       } else {
-        say(`cave: torch was there then read ${check}, frame skipped`);
+        say('cave: the torch vanished before the shot, frame skipped');
       }
     } else {
-      say('cave: placement failed, frame skipped and the old file is left alone');
+      say('cave: no torch after four walls, frame skipped');
     }
   }
 
@@ -182,15 +206,23 @@ try {
     );
     await page.evaluate((c) => window.__vf.openChest(c.x, c.y, c.z), chest);
     await sleep(300);
-    await page.evaluate(() => {
-      const ids = window.__vf.inventorySlots();
-      for (let index = 0; index < ids.length; index += 1) {
-        if (ids[index]) window.__vf.moveItem(`inv:${index}`, 'chest:0');
-      }
-    });
+    // One stack per call: the move takes the whole stack from slot 0, so 27
+    // rounds leave 27 separate chest slots with real counts.
+    for (let round = 1; round <= 27; round += 1) {
+      await page.evaluate((count) => window.__vf.setInventory([{ itemId: 'block:torch', count }]), round);
+      await page.evaluate(() => window.__vf.moveItem('inv:0', 'chest:0'));
+    }
     await sleep(400);
     const held = await page.evaluate((c) => window.__vf.chestAt(c.x, c.y, c.z), chest);
-    say(`chest: ${held.filter((slot) => slot !== null).length} stacks in the panel`);
+    say(`chest: ${held.filter((slot) => slot !== null).length} stacks in the store`);
+    // The debug moves do not repaint the panel, so close and reopen it: the
+    // frame must show the same 27 stacks the store holds.
+    await page.evaluate(() => window.__vf.closePanel());
+    await sleep(250);
+    await page.evaluate((c) => window.__vf.openChest(c.x, c.y, c.z), chest);
+    await sleep(500);
+    const shown = await page.evaluate(() => document.querySelectorAll('.vf-chest [data-chest-grid] [data-chest-slot] img').length);
+    say(`chest: ${shown} slot icons drawn in the panel`);
     await shot('chest-panel');
     await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
     await sleep(700);
