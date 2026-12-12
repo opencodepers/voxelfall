@@ -15,19 +15,15 @@ All frames are taken from this build with the capture tools in `tools/capture`.
 
 ![Village at noon: a cherry village, its houses and the campfire under a blue sky](docs/screens/village-noon.png)
 
-*Village at noon — the campfire on the plaza, houses you can walk into, wildlife on the meadow.*
+*Village at noon — standing six blocks from the campfire on the plaza side, face in view, houses you can walk into.*
 
 ![Golden hour in the forest: low sun through timber on a hillside](docs/screens/forest-golden.png)
 
-*Forest at golden hour — low sun through the timber, long shadows on the slope.*
-
-![A cave pocket at night, lit by the cave field and the player's torch](docs/screens/cave-torch.png)
-
-*Cave interior at night. Honest note: the torch placement in this capture failed, so no torch is lit.*
+*Forest at golden hour — low sun through a timber cluster, camera six blocks back from the trunk.*
 
 ![The chest panel with 27 slots, hotbar below and the starter gift inside](docs/screens/chest-panel.png)
 
-*Chest panel — 27 slots, the starter gift inside, counts in the corner, hotbar below.*
+*Chest panel at 1280×720 — three stacks in the chest, counts in the corner, hotbar below.*
 
 ![The same chest panel on a 390 by 844 phone screen](docs/screens/chest-panel-phone.png)
 
@@ -173,9 +169,12 @@ npm run preview
 
 ## Licence
 
-The code in this repository has no licence file yet, so no reuse right is
-granted. Ask the owner before you copy it. The block textures are covered by the
-credit below.
+- **Code:** MIT, copyright (c) 2026 Cudic. The full text is in [LICENSE](LICENSE).
+- **Block art:** Pixel Perfection Fidelity by XSSheep, CC BY 4.0. The MIT licence
+  does not cover the art; see [NOTICE.md](NOTICE.md) and the credit below.
+
+Everything else — terrain, structures, mobs, particles, audio, the interface and
+the Handcrafted atlas — is generated or drawn for this project.
 
 ## Repo topics to set on GitHub
 
