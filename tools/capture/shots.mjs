@@ -110,8 +110,6 @@ try {
   const fillStart = Date.now();
   await page.click('[data-action="play"]');
   await page.waitForFunction(() => window.__vf && window.__vf.ready(), { timeout: 180000 });
-  // Capture-only: no aimed-block wireframe or hover outline in a frame.
-  await page.evaluate(() => window.__vf.setSelectionVisible?.(false));
   const fillSeconds = (Date.now() - fillStart) / 1000;
   const loaded = await page.evaluate(() => window.__vf.info());
   console.log(

@@ -124,8 +124,6 @@ try {
   );
   await page.click('[data-action="play"]');
   await page.waitForFunction(() => window.__vf && window.__vf.ready(), { timeout: 300000 });
-  // Capture-only: no aimed-block wireframe or hover outline in a frame.
-  await page.evaluate(() => window.__vf.setSelectionVisible?.(false));
   const running = await page.evaluate(() => window.__vf.seed());
   console.log(`[village] world seed ${running} | generator seed ${seed}`);
   if (Number(running) !== seed) throw new Error(`world seed ${running} is not the generator seed ${seed}`);

@@ -72,10 +72,13 @@ try {
   console.log(
     `save/reload PASS: log ${JSON.stringify(log)} still gone, ${saved.size.bytes} bytes, player at ${after.x.toFixed(1)},${after.z.toFixed(1)}`,
   );
+} catch (error) {
+  process.exitCode = 1;
+  throw error;
 } finally {
-  await browser.close();
+  // Arm the exit before closing: browser.close() and the preview server can both
+  // hold the event loop open, and then the check would hang after its PASS line.
+  setTimeout(() => process.exit(process.exitCode ?? 0), 1500);
+  await browser.close().catch(() => {});
   server.kill('SIGTERM');
-  // The preview server can hold the event loop open after the browser is gone;
-  // this check has said its piece, so leave with a clean status.
-  setTimeout(() => process.exit(0), 250);
 }

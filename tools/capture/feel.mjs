@@ -89,8 +89,6 @@ try {
   }
   await page.click('[data-action="play"]');
   await page.waitForFunction(() => window.__vf && window.__vf.ready(), { timeout: 180000 });
-  // Capture-only: no aimed-block wireframe or hover outline in a frame.
-  await page.evaluate(() => window.__vf.setSelectionVisible?.(false));
   await page.waitForFunction(() => Boolean(window.__vfParticles), { timeout: 30000 });
   await page.evaluate(() => window.__vf.setTime(10.5));
   await sleep(2000);

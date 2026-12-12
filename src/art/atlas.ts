@@ -367,22 +367,33 @@ const lava: Paint = (p) => {
   }
 };
 
+/*
+ * The placed torch is our own art and is never read from the pack sheet (see
+ * PACK_SKIP_KEYS in pack-atlas.ts). The rest of the pack stays CC BY 4.0 and is
+ * credited in NOTICE.md.
+ *
+ * A short dark stick low in the tile and a small warm flame above it: two rows
+ * of orange, one near-white pixel, no cream block, so it reads as a torch at two
+ * blocks and not as a pale blob.
+ */
 const torch: Paint = (p) => {
   p.clear();
-  for (let y = 4; y < 15; y += 1) {
-    p.set(7, y, 'bark');
-    p.set(8, y, 'barkDeep');
+  for (let y = 8; y < 16; y += 1) {
+    p.set(7, y, 'barkDeep');
+    p.set(8, y, 'bark');
   }
-  p.set(6, 10, 'bark');
-  p.set(9, 9, 'bark');
-  // A small warm flame: two pinned rows of ember, no cream highlight, so the
-  // sprite never reads as a pale card at close range.
-  p.set(7, 2, 'ember');
-  p.set(8, 2, 'emberDeep');
-  p.set(6, 3, 'emberDeep');
-  p.set(7, 3, 'ember');
-  p.set(8, 3, 'ember');
-  p.set(9, 3, 'emberDeep');
+  p.set(7, 7, 'bark');
+  p.set(8, 7, 'barkDeep');
+  p.set(7, 3, 'emberDeep');
+  p.set(8, 3, 'emberDeep');
+  p.set(6, 4, 'emberDeep');
+  p.set(7, 4, 'ember');
+  p.set(8, 4, 'ember');
+  p.set(9, 4, 'emberDeep');
+  p.set(7, 5, 'ember');
+  p.set(8, 5, 'emberLight');
+  p.set(7, 6, 'emberLight');
+  p.set(8, 6, 'ember');
 };
 
 /**
@@ -428,17 +439,40 @@ const mossStone: Paint = (p) => {
   }
 };
 
+/*
+ * Campfire: a low bed of dark logs with a flame in the middle and a few bright
+ * embers on the logs, so it reads as a fire from six blocks away and not as a
+ * speckled cube. Our own art: the pack sheet never draws this tile.
+ */
 const emberOre: Paint = (p) => {
-  p.fill('stone');
-  p.speckle('stoneDeep', 0.18, 63);
-  for (let i = 0; i < 6; i += 1) {
-    const x = 2 + Math.floor(p.rng(i, 2, 64) * 11);
-    const y = 2 + Math.floor(p.rng(i, 5, 65) * 11);
-    p.set(x, y, 'emberDeep');
-    p.set(x + 1, y, 'ember');
-    p.set(x, y + 1, 'ember');
-    p.set(x + 1, y + 1, 'emberLight');
-    p.set(x, y + 2, 'emberDeep');
+  p.fill('barkDeep');
+  // Two stacked logs, seen end on, with a dark seam between them.
+  for (let y = 11; y < 16; y += 1) {
+    for (let x = 0; x < 16; x += 1) {
+      const band = y >= 14;
+      p.set(x, y, p.rng(x, y, 63) > 0.78 ? 'bark' : band ? 'void' : 'barkDeep');
+    }
+  }
+  p.set(0, 13, 'void');
+  p.set(15, 13, 'void');
+  // Flame in the middle: a tall middle finger with two shorter shoulders.
+  for (let y = 5; y <= 10; y += 1) {
+    p.set(7, y, 'ember');
+    p.set(8, y, y >= 8 ? 'emberLight' : 'ember');
+  }
+  p.set(8, 4, 'emberDeep');
+  p.set(7, 4, 'emberDeep');
+  for (let y = 7; y <= 9; y += 1) {
+    p.set(6, y, 'emberDeep');
+    p.set(9, y, 'emberDeep');
+  }
+  p.set(7, 9, 'paper');
+  p.set(8, 9, 'emberLight');
+  // Bright embers scattered on the logs.
+  for (let i = 0; i < 7; i += 1) {
+    const x = 1 + Math.floor(p.rng(i, 4, 64) * 14);
+    const y = 11 + Math.floor(p.rng(i, 6, 65) * 4);
+    p.set(x, y, i % 3 === 0 ? 'emberLight' : 'ember');
   }
 };
 

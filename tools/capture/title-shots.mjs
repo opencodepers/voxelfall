@@ -20,8 +20,6 @@ const server = await startServer(4192);
 const browser = await launchBrowser(puppeteer);
 try {
   const page = await openGame(browser, 4192, 'debug=1&quality=high');
-  // Capture-only: no aimed-block wireframe or hover outline in a frame.
-  await page.evaluate(() => window.__vf.setSelectionVisible?.(false));
   const fontPath = join(homedir(), '.fonts/Roboto.ttf');
   if (existsSync(fontPath)) {
     const base64 = readFileSync(fontPath).toString('base64');
