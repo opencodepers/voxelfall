@@ -124,6 +124,12 @@ export interface DebugApi {
     z: number,
     timeoutMs?: number,
   ): Promise<{ x: number; z: number; loaded: number; ms: number }>;
+  /** Open the chest at a block position, as the interact key does. */
+  openChest(x: number, y: number, z: number): boolean;
+  /** The contents of a chest: 27 slots, null for an empty one. */
+  chestAt(x: number, y: number, z: number): Array<{ itemId: string; count: number } | null>;
+  /** Move one stack between the open chest and the inventory: 'chest:0', 'inv:3'. */
+  moveItem(from: string, to: string): boolean;
   /** A standable cave cell with a roof, two air cells ahead and a wall. */
   findCave(): {
     x: number;
@@ -148,6 +154,9 @@ export interface AppView {
   spawnPoint: SpawnPoint;
   player: Player | null;
   manager: ChunkManager | null;
+  openChest?(x: number, y: number, z: number): void;
+  chestOpenKey?(): string;
+  saveSoon?(): void;
   renderer: VoxelRenderer;
   registry: BlockRegistry;
   inventoryModel: InventoryModel;

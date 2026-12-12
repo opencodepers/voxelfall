@@ -38,6 +38,8 @@ export interface WorldSave {
   trades?: number[];
   /** True once the house chest gift is taken. Missing in a version 2 save. */
   chestOpened?: boolean;
+  /** Chest contents keyed by "x,y,z": 27 slots each. Missing in older saves. */
+  chests?: Record<string, Array<ItemStack | null>>;
   savedAt: number;
 }
 
@@ -100,12 +102,22 @@ function isTradeCounts(value: unknown): boolean {
   return Array.isArray(value) && value.every((entry) => isInteger(entry, 0, 99));
 }
 
+/** A chest map is a record of position keys to slot arrays; bad entries drop. */
+function isChests(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return Object.entries(value).every(([key, slots]) => {
+    if (!/^-?\d+,-?\d+,-?\d+$/.test(key)) return false;
+    return Array.isArray(slots) && slots.length <= 27;
+  });
+}
+
 function isWorldSave(value: unknown): value is WorldSave {
   return (
     isRecord(value) &&
     ACCEPTED_VERSIONS.includes(value['version'] as number) &&
     (value['trades'] === undefined || isTradeCounts(value['trades'])) &&
     (value['chestOpened'] === undefined || typeof value['chestOpened'] === 'boolean') &&
+    (value['chests'] === undefined || isChests(value['chests'])) &&
     typeof value['name'] === 'string' &&
     isInteger(value['seed'], 0, 0xffffffff) &&
     isRecord(value['player']) &&

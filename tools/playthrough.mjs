@@ -30,6 +30,13 @@ import {
   stepTorch,
 } from './playthrough/place-steps.mjs';
 import { stepTrade } from './playthrough/trade-steps.mjs';
+import {
+  stepCraftChest,
+  stepFillChest,
+  stepPlaceChest,
+  stepReloadChest,
+  stepSaveChest,
+} from './playthrough/chest-steps.mjs';
 
 const port = 4198;
 const startedAt = Date.now();
@@ -62,6 +69,11 @@ try {
   const save = await step('save', () => stepSave(page, { tableCell }));
   await step('reload', () => stepReload(page, { tableCell, log, stone, save }));
   await step('trade with a villager', () => stepTrade(page));
+  await step('craft a chest', () => stepCraftChest(page));
+  const chestCell = await step('place the chest', () => stepPlaceChest(page));
+  await step('three stacks in the chest', () => stepFillChest(page, chestCell));
+  await step('save the chest', () => stepSaveChest(page));
+  await step('chest after reload', () => stepReloadChest(page, chestCell));
 
   console.log(`\nPlay-through passed: ${passed.join(' | ')}.`);
   console.log(`Steps ${passed.length} | total ${((Date.now() - startedAt) / 1000).toFixed(1)} s.`);

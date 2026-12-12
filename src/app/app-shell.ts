@@ -10,6 +10,7 @@ import { findSpawn, type SpawnPoint } from '../world/worldgen';
 import { Player } from '../player/player';
 import { BlockInteraction } from '../player/interaction';
 import { audio } from '../audio/audio';
+import { restoreChests } from '../game/chest-store';
 import { createStartingInventory, InventoryModel } from '../game/items';
 import { canHarvest, dropFor, toolHint } from '../game/tools';
 import { takeOneSelected } from '../game/inventory-actions';
@@ -115,8 +116,10 @@ export abstract class AppShell extends AppLifecycle {
         manager.applyEdits(save.edits);
         this.animals.restore(save.animals);
         this.restoreTradeState(save.trades, save.chestOpened);
+        restoreChests(save.chests);
       } else {
         this.restoreTradeState(undefined, false);
+        restoreChests(undefined);
       }
 
       this.loadingView?.update(0.94, 'Settling the ground', 'Clearing the spawn glade');

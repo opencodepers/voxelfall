@@ -10,10 +10,8 @@ import type * as THREE from 'three';
 import { audio } from '../audio/audio';
 import { itemName } from '../game/items';
 import {
-  CHEST_GIFT,
   MAX_TRADES,
   TALK_RANGE,
-  chestGift,
   doneLine,
   greeting,
   offerFor,
@@ -23,11 +21,15 @@ import {
 import { BlockIds } from '../world/blocks';
 import { attachBoardLabel, removeBoardLabel } from '../render/board-label';
 import { OfferPanel, type OfferPanelOptions } from '../ui/offer-panel';
+import { ChestPanel } from '../ui/chest-panel';
+import { chestContents, chestKey, giveStarterGift } from '../game/chest-store';
 import { villagerInView, villageSitePoint } from './frame-life';
 import { AppInventory } from './app-inventory';
 
 export abstract class AppTrade extends AppInventory {
   private offerPanel: OfferPanel | null = null;
+  private chestPanel: ChestPanel | null = null;
+  private chestKeyOpen = '';
   private panelVillager = -1;
   private boardLabel: THREE.Mesh | null = null;
 
@@ -56,20 +58,24 @@ export abstract class AppTrade extends AppInventory {
     return villagerInView(player.eyePosition(), player.lookDirection(), TALK_RANGE);
   }
 
-  /** True when a chest block sits on the look ray within reach. */
-  protected chestInView(): boolean {
+  /** The chest block on the look ray within reach, or null. */
+  protected chestBlockInView(): { x: number; y: number; z: number } | null {
     const player = this.player;
     const manager = this.manager;
-    if (!player || !manager) return false;
+    if (!player || !manager) return null;
     const eye = player.eyePosition();
     const direction = player.lookDirection();
     for (let step = 0.4; step <= TALK_RANGE; step += 0.4) {
       const x = Math.floor(eye.x + direction.x * step);
       const y = Math.floor(eye.y + direction.y * step);
       const z = Math.floor(eye.z + direction.z * step);
-      if (manager.getBlock(x, y, z) === BlockIds.chest) return true;
+      if (manager.getBlock(x, y, z) === BlockIds.chest) return { x, y, z };
     }
-    return false;
+    return null;
+  }
+
+  protected chestInView(): boolean {
+    return this.chestBlockInView() !== null;
   }
 
   protected openVillager(index: number): void {
@@ -123,42 +129,37 @@ export abstract class AppTrade extends AppInventory {
     this.offerPanel?.setEnabled(left > 0 && this.inventoryModel.count(offer.give.itemId) >= offer.give.count);
   }
 
-  protected openChest(): void {
-    const gift = chestGift(this.chestOpened);
-    const first = gift[0] ?? CHEST_GIFT[0]!;
-    this.panelVillager = -1;
-    this.showPanel({
-      title: 'Chest',
-      lines: [this.chestOpened ? 'The chest is empty.' : 'A starter gift, left for a traveller.'],
-      give: null,
-      get: {
-        icon: this.hotbarIconFor(first.itemId),
-        label: 'Torches and a lantern',
-        count: 3,
+  /** Open the chest block the player looks at, with its own 27 slots. */
+  protected openChest(block?: { x: number; y: number; z: number }): void {
+    const target = block ?? this.chestBlockInView();
+    if (!target) return;
+    const key = chestKey(target.x, target.y, target.z);
+    // A chest never opened before carries the starter gift.
+    if (giveStarterGift(key)) this.chestOpened = true;
+    this.chestKeyOpen = key;
+    this.chestPanel?.dispose();
+    this.chestPanel = new ChestPanel({
+      inventory: this.inventoryModel,
+      chest: chestContents(key),
+      iconFor: (itemId) => this.hotbarIconFor(itemId),
+      onChange: () => {
+        this.syncHotbar();
+        this.saveSoon();
       },
-      yesLabel: 'Take the gift',
-      enabled: !this.chestOpened,
-      message: this.chestOpened ? 'You already took it.' : '3 torches and 1 lantern.',
-      onYes: () => this.takeGift(),
       onClose: () => this.closePanel(),
+      onSound: () => audio.chime(),
     });
+    this.panelVillager = -1;
+    this.panelOpen = true;
+    this.mining = false;
+    this.placeQueued = false;
+    if (document.pointerLockElement === this.canvas) document.exitPointerLock();
+    this.uiRoot.append(this.chestPanel.element);
   }
 
-  /** The chest gift, once. A reload keeps it taken. */
-  protected takeGift(): void {
-    const gift = chestGift(this.chestOpened);
-    if (gift.length === 0) {
-      this.offerPanel?.setMessage('You already took it.');
-      this.offerPanel?.setEnabled(false);
-      return;
-    }
-    for (const stack of gift) this.inventoryModel.add(stack.itemId, stack.count);
-    this.chestOpened = true;
-    this.syncHotbar();
-    this.saveSoon();
-    audio.chime();
-    this.offerPanel?.setMessage('You take 3 torches and a lantern.');
-    this.offerPanel?.setEnabled(false);
+  /** The chest that is currently open, for the debug hook. */
+  protected chestOpenKey(): string {
+    return this.chestKeyOpen;
   }
 
   protected showPanel(options: OfferPanelOptions): void {
@@ -174,6 +175,8 @@ export abstract class AppTrade extends AppInventory {
   protected override closePanel(): void {
     this.offerPanel?.dispose();
     this.offerPanel = null;
+    this.chestPanel?.dispose();
+    this.chestPanel = null;
     this.panelVillager = -1;
     this.panelOpen = false;
     this.requestLock();

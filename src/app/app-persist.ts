@@ -3,6 +3,7 @@
  */
 
 import { saveSettings, saveWorld, SAVE_VERSION, type WorldSave } from '../game/save';
+import { chestSnapshot } from '../game/chest-store';
 import { AppCore } from './app-core';
 
 export abstract class AppPersist extends AppCore {
@@ -39,6 +40,7 @@ export abstract class AppPersist extends AppCore {
       animals: this.animals.toSave(),
       trades: [...this.trades],
       chestOpened: this.chestOpened,
+      chests: chestSnapshot(),
       savedAt: Date.now(),
     };
     const result = await saveWorld(save);

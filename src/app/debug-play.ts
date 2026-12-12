@@ -8,6 +8,7 @@ import { makeStack } from '../game/items';
 import { BOARD_LINES } from '../game/village-trade';
 import { weather, type WeatherState } from '../game/weather';
 import { saveSize } from '../game/save';
+import { chestContents, chestKey } from '../game/chest-store';
 import type { AppView, DebugApi } from './debug-api';
 
 type PlayProbes = Pick<
@@ -36,6 +37,9 @@ type PlayProbes = Pick<
   | 'settle'
   | 'waitBuilt'
   | 'findCave'
+  | 'openChest'
+  | 'chestAt'
+  | 'moveItem'
   | 'findBlocks'
 >;
 
@@ -181,6 +185,37 @@ export function createPlayProbes(view: AppView): PlayProbes {
         }
         await new Promise((done) => window.setTimeout(done, 100));
       }
+    },
+    openChest: (x, y, z) => {
+      const open = view.openChest;
+      if (open) open.call(view, x, y, z);
+      return true;
+    },
+    chestAt: (x, y, z) =>
+      chestContents(chestKey(x, y, z)).map((stack) => (stack ? { itemId: stack.itemId, count: stack.count } : null)),
+    moveItem: (from, to) => {
+      const slot = Number.parseInt(to.slice(to.indexOf(':') + 1), 10);
+      if (from.startsWith('inv:')) {
+        const item = view.inventoryModel.slots[slot];
+        if (!item) return false;
+        const key = view.chestOpenKey?.() ?? '';
+        if (!key) return false;
+        const chest = chestContents(key);
+        const free = chest.findIndex((entry) => entry === null);
+        if (free < 0) return false;
+        chest[free] = { itemId: item.itemId, count: item.count };
+        view.inventoryModel.remove(item.itemId, item.count);
+      } else {
+        const key = view.chestOpenKey?.() ?? '';
+        const chest = chestContents(key);
+        const item = chest[slot];
+        if (!item) return false;
+        const left = view.inventoryModel.add(item.itemId, item.count);
+        chest[slot] = left > 0 ? { itemId: item.itemId, count: left } : null;
+      }
+      view.syncHotbar?.();
+      view.saveSoon?.();
+      return true;
     },
     findCave: () => {
       const manager = view.manager;
