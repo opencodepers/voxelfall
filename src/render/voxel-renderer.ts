@@ -44,6 +44,7 @@ import { SKY_FRAGMENT_SHADER, SKY_VERTEX_SHADER } from './shaders/sky-shader';
 import { TERRAIN_FRAGMENT_SHADER, TERRAIN_VERTEX_SHADER } from './shaders/terrain-shader';
 import { WATER_FRAGMENT_SHADER, WATER_VERTEX_SHADER } from './shaders/water-shader';
 import { ShadowCascades } from './shadows';
+import { skyColours } from './sky-palette';
 import { qualityConfig, type QualityConfig } from './quality';
 import { mergeRegion, regionKey, regionOrigin, type RegionChunk } from './region-batcher';
 import { resolveShaderPack, type ShaderPackDefinition } from './shader-packs';
@@ -118,19 +119,6 @@ export class VoxelRenderer implements Renderer {
   private petalMaterial: THREE.ShaderMaterial | null = null;
 
   private shadowSystem: ShadowCascades | null = null;
-
-  private readonly dayZenith = new THREE.Color(PALETTE.skyTop);
-  private readonly dayHorizon = new THREE.Color(PALETTE.skyLow);
-  private readonly daySun = new THREE.Color(PALETTE.paper);
-  private readonly dayAmbient = new THREE.Color(PALETTE.mist);
-  private readonly sunsetZenith = new THREE.Color(PALETTE.skyTop).lerp(new THREE.Color(PALETTE.sunsetPink), 0.16);
-  private readonly sunsetHorizon = new THREE.Color(PALETTE.emberDeep).lerp(new THREE.Color(PALETTE.sunsetOrange), 0.22);
-  private readonly sunsetSun = new THREE.Color(PALETTE.ember);
-  private readonly sunsetAmbient = new THREE.Color(PALETTE.sunsetPink);
-  private readonly nightZenith = new THREE.Color(PALETTE.void);
-  private readonly nightHorizon = new THREE.Color(PALETTE.shadow);
-  private readonly nightSun = new THREE.Color(PALETTE.fog);
-  private readonly nightAmbient = new THREE.Color(PALETTE.steel);
 
   private readonly sunDirection = new THREE.Vector3(0.4, 0.8, 0.3);
   private readonly moonDirection = new THREE.Vector3(-0.4, -0.8, -0.3);
@@ -1180,27 +1168,17 @@ export class VoxelRenderer implements Renderer {
     this.sunDirection.set(Math.cos(angle) * 0.95, Math.sin(angle), 0.32).normalize();
     this.moonDirection.copy(this.sunDirection).multiplyScalar(-1);
 
-    const elevation = this.sunDirection.y;
-    const night = smoothstep(0.02, -0.2, elevation);
-    const sunset = Math.max(0, 1 - Math.abs(elevation) / 0.34) * (1 - night * 0.8);
+    // Every time-of-day colour comes from the sky palette module.
+    const palette = skyColours(this.sunDirection);
+    const night = palette.night;
+    const sunset = palette.sunset;
 
-    this.zenithColor.copy(this.dayZenith).lerp(this.sunsetZenith, sunset * 0.86).lerp(this.nightZenith, night);
-    this.horizonColor.copy(this.dayHorizon).lerp(this.sunsetHorizon, sunset * 0.92).lerp(this.nightHorizon, night);
-    this.sunColor
-      .copy(this.daySun)
-      .lerp(this.sunsetSun, smoothstep(0, 0.5, sunset))
-      .lerp(this.nightSun, night);
-    this.ambientColor.copy(this.dayAmbient).lerp(this.sunsetAmbient, sunset * 0.7).lerp(this.nightAmbient, night);
-    this.cloudColor
-      .copy(this.daySun)
-      .lerp(new THREE.Color(PALETTE.cloudPink), 0.35)
-      .lerp(new THREE.Color(PALETTE.sunsetPink), sunset * 0.65)
-      .lerp(new THREE.Color(PALETTE.emberDeep), sunset * 0.5)
-      .lerp(this.nightHorizon, night);
-    this.waterSkyColor.copy(this.zenithColor).lerp(this.horizonColor, 0.58);
-
-    this.sunColor.multiplyScalar(1.42 - night * 0.3);
-    this.ambientColor.multiplyScalar(0.7 - night * 0.08);
+    this.zenithColor.copy(palette.zenith);
+    this.horizonColor.copy(palette.horizon);
+    this.sunColor.copy(palette.sun);
+    this.ambientColor.copy(palette.ambient);
+    this.cloudColor.copy(palette.cloud);
+    this.waterSkyColor.copy(palette.waterSky);
 
     const background = this.underwater ? this.underwaterColor : this.horizonColor;
     if (this.scene.background instanceof THREE.Color) this.scene.background.copy(background);
