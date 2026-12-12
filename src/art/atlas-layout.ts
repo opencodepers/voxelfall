@@ -46,6 +46,7 @@ export const BASE_TILE_KEYS = [
   'bedrock',
   'cactus-side',
   'cactus-top',
+  'torch-flame',
 ] as const;
 
 export type TileKey = (typeof BASE_TILE_KEYS)[number];

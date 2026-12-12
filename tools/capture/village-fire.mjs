@@ -97,8 +97,6 @@ try {
   }
   await page.click('[data-action="play"]');
   await page.waitForFunction(() => window.__vf && window.__vf.ready(), { timeout: 300000 });
-  // Capture-only: no aimed-block wireframe or hover outline in a frame.
-  await page.evaluate(() => window.__vf.setSelectionVisible?.(false));
 
   // Dusk: the birds have settled and the fire keeper has walked to the fire.
   await page.evaluate(() => window.__vf.setTime(19.6));

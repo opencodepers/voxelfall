@@ -25,27 +25,16 @@ const KIND_COLOUR: Record<string, PaletteKey> = {
   rain: 'fog',
   puddle: 'water',
   flame: 'ember',
-  // The warm-light mote beside a torch was drawn as an unlit sunGold cube, and
-  // at close range that flat pale cube read as a cream card on the flame. It is
-  // now a small warm spark, added to the frame instead of painted over it.
-  glow: 'ember',
   paper: 'paper',
 };
 
 export function createParticleModel(key: string): THREE.Group {
   const colour = PALETTE[KIND_COLOUR[key] ?? 'paper'];
   const group = new THREE.Group();
-  const material =
-    key === 'glow'
-      ? new THREE.MeshBasicMaterial({
-          color: new THREE.Color(colour),
-          transparent: true,
-          opacity: 0.45,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        })
-      : new THREE.MeshBasicMaterial({ color: new THREE.Color(colour) });
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(...sizeFor(key)), material);
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(...sizeFor(key)),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(colour) }),
+  );
   group.add(mesh);
   return group;
 }
@@ -56,7 +45,6 @@ function sizeFor(key: string): [number, number, number] {
   if (key === 'rain') return [0.09, 1.8, 0.09];
   if (key === 'puddle') return [1, 0.03, 1];
   if (key === 'flame') return [0.18, 0.26, 0.18];
-  if (key === 'glow') return [0.07, 0.07, 0.07];
   if (key === 'sunGold') return [0.2, 0.2, 0.2];
   return [0.12, 0.12, 0.12];
 }

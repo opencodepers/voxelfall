@@ -60,8 +60,8 @@ const torch = cube(BlockIds.torch, 'torch', 'Torch', allFaces('torch'), {
   solid: false,
   transparent: true,
   light: 14,
-  // Half, not full: a full emissive term washed the sprite to a pale card.
-  emissive: 0.5,
+  // No emissive add on the cutout plane: the torch shows only its own tile.
+  emissive: 0,
   shape: 'cross',
   sound: 'wood',
 });

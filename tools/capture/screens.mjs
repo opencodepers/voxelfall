@@ -138,8 +138,6 @@ try {
     await sleep(350);
     await shot(`loading-${size.name}`);
     await page.waitForFunction(() => window.__vf && window.__vf.ready(), { timeout: 300000 });
-  // Capture-only: no aimed-block wireframe or hover outline in a frame.
-  await page.evaluate(() => window.__vf.setSelectionVisible?.(false));
     await sleep(800);
     await shot(`hud-${size.name}`);
     await probe(`hud-${size.name}`);

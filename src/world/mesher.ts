@@ -159,6 +159,52 @@ export function meshChunk(
     max.z = Math.max(max.z, pz);
   };
 
+  /** One small cuboid of six quads: the torch's stick and its flame. */
+  const emitBox = (
+    ox: number,
+    oy: number,
+    oz: number,
+    sx: number,
+    sy: number,
+    sz: number,
+    layer: number,
+    tile: number,
+    sky: number,
+    block: number,
+    faceLight: number,
+    sway: number,
+    roughness: number,
+    specular: number,
+  ): void => {
+    const x0 = ox;
+    const x1 = ox + sx;
+    const y0 = oy;
+    const y1 = oy + sy;
+    const z0 = oz;
+    const z1 = oz + sz;
+    const quad = (
+      ax: number, ay: number, az: number,
+      bx: number, by: number, bz: number,
+      cx: number, cy: number, cz: number,
+      dx: number, dy: number, dz: number,
+      nx: number, ny: number, nz: number,
+    ): void => {
+      const base = vertexCount;
+      emitVertex(ax, ay, az, nx, ny, nz, 0, 1, 1, sky, block, faceLight, layer, sway, roughness, specular, tile);
+      emitVertex(bx, by, bz, nx, ny, nz, 1, 1, 1, sky, block, faceLight, layer, sway, roughness, specular, tile);
+      emitVertex(cx, cy, cz, nx, ny, nz, 1, 0, 1, sky, block, faceLight, layer, sway, roughness, specular, tile);
+      emitVertex(dx, dy, dz, nx, ny, nz, 0, 0, 1, sky, block, faceLight, layer, sway, roughness, specular, tile);
+      indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      indices.push(base + 2, base + 1, base, base + 3, base + 2, base);
+    };
+    quad(x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1, 1, 0, 0);
+    quad(x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, -1, 0, 0);
+    quad(x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0, 0, 0, -1);
+    quad(x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, 0, 0, 1);
+    quad(x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0, 0, 1, 0);
+    quad(x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, 0, -1, 0);
+  };
+
   // Cross-shaped plants first.
   for (let y = 0; y < CHUNK_HEIGHT; y += 1) {
     for (let z = 0; z < CHUNK_SIZE; z += 1) {
@@ -188,11 +234,24 @@ export function meshChunk(
         // the cell's base but stands narrower and a little shorter than a block.
         const torchBlock = definition.name === 'torch';
         const lift = plant ? 0.03 : 0;
-        const top = torchBlock ? y + 0.82 : y + 1;
-        const half = plant ? 0.19 : torchBlock ? 0.22 : 0.35;
+        const top = torchBlock ? y + 0.72 : y + 1;
+        const half = plant ? 0.19 : torchBlock ? 0.17 : 0.35;
         const dither = plant ? (hashBlock(worldX, worldY, worldZ, 71) - 0.5) * 0.1 : 0;
         const centreX = 0.5 + dither;
         const centreZ = 0.5 - dither * 0.7;
+
+        // The torch is two small boxes, not two cutout planes: a thin dark stick
+        // and a warm flame above it. The plane drew a magnified part of its tile
+        // as a cream card, so the block is built from solid tiles instead.
+        if (definition.name === 'torch') {
+          const stickLayer = variantTileIndex('bark', hashBlock(worldX, worldY, worldZ, 23));
+          const flameLayer = variantTileIndex('torch-flame', hashBlock(worldX, worldY, worldZ, 29));
+          const stickTile = tileCode(worldX, worldY, worldZ, 'bark', false, 0);
+          const flameTile = tileCode(worldX, worldY, worldZ, 'torch-flame', false, 0);
+          emitBox(x + 0.44, y, z + 0.44, 0.12, 0.56, 0.12, stickLayer, stickTile, sky, block, faceLight, sway, 0.85, 0);
+          emitBox(x + 0.41, y + 0.56, z + 0.41, 0.18, 0.2, 0.18, flameLayer, flameTile, sky, block, faceLight, sway * 0.4, 0.5, 0.1);
+          continue;
+        }
 
         const planes: ReadonlyArray<readonly [number, number, number, number]> = [
           [centreX - half, centreZ - half, centreX + half, centreZ + half],
