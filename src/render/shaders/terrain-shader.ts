@@ -340,9 +340,16 @@ ${BIOME_FOLIAGE_GLSL}
     vec3 sun = uSunColor * KEY_GAIN * ndl * shadow * cloudShade;
     float shadowFill = mix(0.68, 1.0, shadow);
     vec3 lit = albedo * (uAmbient * FILL_GAIN * shadowFill + sun) * (0.3 + 0.8 * sky) * ao;
-    lit += albedo * uTorchColor * torch * (1.65 + uPackStyle * 0.1);
+    // Torch light: warm amber, and a falloff that dies by about five blocks.
+    // The baked level runs 1 at the source to 0 at its edge, so the fifth power
+    // keeps the near face bright and takes the far faces to the ambient dark
+    // instead of washing them with one flat orange. The gain stays under 1.4 so
+    // the stone keeps its own colour instead of clipping to the light's hue.
+    float torchFall = pow(torch, 5.0);
+    lit += albedo * uTorchColor * torchFall * (1.3 + uPackStyle * 0.08) * (0.6 + 0.4 * clamp(normal.y * 0.5 + 0.5, 0.0, 1.0));
     // Campfire point light: one distance falloff, no extra pass. The power
-    // arrives already flickering from the renderer.
+    // arrives already flickering from the renderer. It stays deeper orange than
+    // the torch and reaches further, so the two lights never read the same.
     if (uFirePower > 0.001) {
       float fireDist = length(uFirePos - vWorldPos);
       float fireFall = uFirePower * (1.0 - smoothstep(1.5, 8.0, fireDist));

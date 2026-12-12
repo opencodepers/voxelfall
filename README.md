@@ -25,6 +25,10 @@ All frames are taken from this build with the capture tools in `tools/capture`.
 
 *Cave interior at night — a torch placed on a wall cell at `40,9,-140`, read back with `blockAt` before the shot.*
 
+![The village at night with the campfire burning on the plaza](docs/screens/village-night.png)
+
+*Village at night — the campfire is the deeper orange light; the torch amber stays paler.*
+
 ![The chest panel with a full 27 slots, hotbar below](docs/screens/chest-panel.png)
 
 *Chest panel at 1280×720 — all 27 slots full, counts in the corner, hotbar below.*

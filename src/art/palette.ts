@@ -70,6 +70,8 @@ export const PALETTE = {
 
   // --- Accent, glow and ore ----------------------------------------------
   ember: '#ffb43d',
+  /** Torch light: warm amber, enough white in it to keep stone grey. */
+  torch: '#ffd2a0',
   emberDeep: '#c06b1c',
   emberLight: '#ffe49a',
   crystal: '#6fe3d2',
