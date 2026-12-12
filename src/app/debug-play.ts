@@ -8,11 +8,15 @@ import { makeStack } from '../game/items';
 import { BOARD_LINES } from '../game/village-trade';
 import { weather, type WeatherState } from '../game/weather';
 import { saveSize } from '../game/save';
+import { captureFlags } from './frame-life';
 import { chestContents, chestKey } from '../game/chest-store';
 import type { AppView, DebugApi } from './debug-api';
 
 type PlayProbes = Pick<
   DebugApi,
+  | 'setSelectionVisible'
+  | 'hideFireSprites'
+  | 'hideMotes'
   | 'setInventory'
   | 'openInventory'
   | 'setCrafting'
@@ -45,6 +49,18 @@ type PlayProbes = Pick<
 
 export function createPlayProbes(view: AppView): PlayProbes {
   return {
+    setSelectionVisible: (visible) => {
+      view.renderer.setBlockSelectionVisible?.(visible);
+      return true;
+    },
+    hideFireSprites: (hidden) => {
+      captureFlags.hideFireSprites = hidden;
+      return captureFlags.hideFireSprites;
+    },
+    hideMotes: (hidden) => {
+      captureFlags.hideMotes = hidden;
+      return captureFlags.hideMotes;
+    },
     setInventory: (stacks) => {
       const model = view.inventoryModel;
       model.slots.fill(null);

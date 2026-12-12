@@ -13,6 +13,7 @@ import puppeteer from 'puppeteer';
 import { launchBrowser, newWorld, openGame, sleep, startServer } from '../playthrough/harness.mjs';
 
 const out = process.argv[2] ?? '/tmp/torch-probe.png';
+const mode = process.argv[3] ?? 'plain';
 const port = 4194;
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../..');
@@ -105,12 +106,16 @@ try {
   }, lit);
   await sleep(800);
   mkdirSync(dirname(out), { recursive: true });
+  if (mode === 'nosprites') await page.evaluate(() => window.__vf.hideFireSprites?.(true));
+  if (mode === 'nomotes') await page.evaluate(() => window.__vf.hideMotes?.(true));
+  await sleep(600);
   await page.screenshot({ path: out });
   say(`shot ${out}`);
 } catch (error) {
   console.error(`[probe] failed: ${error?.message ?? error}`);
   process.exitCode = 1;
 } finally {
-  await browser.close();
+  setTimeout(() => process.exit(process.exitCode ?? 0), 1500);
+  await browser.close().catch(() => {});
   server.kill('SIGTERM');
 }

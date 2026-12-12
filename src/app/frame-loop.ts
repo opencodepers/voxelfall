@@ -8,7 +8,7 @@ import { blockForItem } from '../game/items';
 import { DAY_LENGTH_SECONDS } from './app-core';
 import { applyWeatherPass } from '../render/weather-pass';
 import { FrameHud } from './frame-hud';
-import { fireSpot, updateLife } from './frame-life';
+import { captureFlags, fireSpot, updateLife } from './frame-life';
 
 export abstract class FrameLoop extends FrameHud {
   private wasGrounded = true;
@@ -191,7 +191,7 @@ export abstract class FrameLoop extends FrameHud {
       this.hud?.showNotice(`Picked up ${picked} item${picked === 1 ? '' : 's'}`);
     }
     // The flame plume follows the same ember block the life frame found.
-    this.renderer.setFlamePlume(fireSpot());
+    this.renderer.setFlamePlume(captureFlags.hideFireSprites ? null : fireSpot());
     this.renderer.setEntities(this.drops.getRenderStates());
 
     this.biomeTimer += dt;

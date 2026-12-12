@@ -60,7 +60,7 @@ function particleKind(itemId: ItemId): string {
   if (name === 'stone' || name === 'basalt' || name === 'gravel' || name === 'deeprock' || name === 'mossrock' || name === 'coal' || name === 'ferrite' || name === 'emberore') return 'particle:stone';
   if (name === 'loam') return 'particle:soil';
   if (name === 'smoke') return 'particle:fog';
-  if (name === 'glow') return 'particle:sunGold';
+  if (name === 'glow') return 'particle:glow';
   if (name === 'rain') return 'particle:rain';
   if (name === 'puddle') return 'particle:puddle';
   if (name === 'flame') return 'particle:ember';

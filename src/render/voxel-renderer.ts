@@ -443,12 +443,20 @@ export class VoxelRenderer implements Renderer {
     return material;
   }
 
+  /** Capture switch: hides the aimed-block and hover outlines for a frame. */
+  private selectionHidden = false;
+
+  setBlockSelectionVisible(visible: boolean): void {
+    this.selectionHidden = !visible;
+    if (!visible && this.selectionGroup) this.selectionGroup.visible = false;
+  }
+
   setBlockSelection(selection: BlockSelection | null): void {
     const group = this.selectionGroup;
     if (!group || !this.targetOutline || !this.placementOutline || !this.crackMesh) return;
 
-    group.visible = Boolean(selection);
-    if (!selection) return;
+    group.visible = !this.selectionHidden && Boolean(selection);
+    if (!selection || this.selectionHidden) return;
 
     const target = selection.target;
     const placement = selection.placement;

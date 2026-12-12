@@ -37,6 +37,9 @@ let lastLife: { get: BlockAt; x: number; y: number; z: number } | null = null;
 let lastFire: ParticleSpot | null = null;
 
 /** The campfire the last frame found, or null before the first frame. */
+/** Capture-only switches: skip the campfire plume or the warm-light motes. */
+export const captureFlags = { hideFireSprites: false, hideMotes: false };
+
 export function fireSpot(): ParticleSpot | null {
   return lastFire;
 }
@@ -125,7 +128,9 @@ export function updateLife(
   return [
     ...mobs.getRenderStates(),
     ...animals.getRenderStates(),
-    ...particles.getMobStates(),
+    ...(captureFlags.hideMotes
+      ? particles.getMobStates().filter((state) => !String(state.kind).includes('particle:sunGold') && !String(state.kind).includes('particle:glow'))
+      : particles.getMobStates()),
     ...villagers.getRenderStates(),
     ...birds.getRenderStates(),
     player.feel.handState(player),
