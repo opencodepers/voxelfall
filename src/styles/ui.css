@@ -115,7 +115,9 @@
   position: relative;
   z-index: 1;
   max-width: 620px;
-  animation: vf-rise var(--vf-duration) ease-out both;
+  /* No fill mode: if the animation never runs, the menu stays visible instead
+     of holding the invisible first frame. */
+  animation: vf-rise var(--vf-duration) ease-out;
 }
 
 @keyframes vf-rise {
