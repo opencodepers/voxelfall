@@ -70,6 +70,9 @@ export async function launchBrowser(puppeteer) {
 /** Open the game at the title screen with the debug hook installed. */
 export async function openGame(browser, port, query = 'quality=potato') {
   const page = await browser.newPage();
+  // A real desktop size: the 800x600 default let the menu footer cover the
+  // play button in this VM, which has no system fonts.
+  await page.setViewport({ width: 1280, height: 720 });
   page.on('pageerror', (error) => console.log(`[page:error] ${error.message}`));
   page.on('console', (message) => {
     const text = message.text();
