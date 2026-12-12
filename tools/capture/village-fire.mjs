@@ -1,8 +1,8 @@
 /**
  * One frame: the plaza campfire at dusk, with the villager who keeps it, the
- * smoke and the warm motes. The camera stands on the plaza floor two and a
- * half blocks from the fire and looks slightly down at the ember block, so the
- * fire fills the lower half of the frame.
+ * smoke and the warm motes. The camera stands on the plaza floor three blocks
+ * from the fire and looks slightly down at the ember block, so the fire fills
+ * the lower half of the frame.
  *
  * Usage: npm run build && node tools/capture/village-fire.mjs [seed] [preset]
  */
@@ -39,12 +39,12 @@ const plazaY = sample(site.x, site.z).height;
 const fire = { x: site.x - 3, y: plazaY + 2, z: site.z + 3 };
 // Stand south-east of the fire, on the plaza floor, two and a half blocks away.
 const eye = { x: fire.x + 2.5, y: plazaY + 1, z: fire.z + 2.5 };
-const dx = fire.x + 0.5 - eye.x;
-const dz = fire.z + 0.5 - eye.z;
-const aim = {
-  yaw: Math.atan2(-dx, -dz),
-  pitch: Math.atan2(fire.y - eye.y, Math.hypot(dx, dz)),
-};
+const aim = (() => {
+  const dx = fire.x + 0.5 - eye.x;
+  const dy = fire.y - eye.y;
+  const dz = fire.z + 0.5 - eye.z;
+  return { yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)) };
+})();
 console.log(`[fire] site ${site.x},${site.z} | fire ${fire.x},${fire.y},${fire.z} | eye ${eye.x},${eye.z}`);
 
 const server = spawn(

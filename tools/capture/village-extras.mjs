@@ -204,7 +204,20 @@ async function fireFrame(page, ctx) {
     `[village] fire frame: crosshair ${onTarget} | particles ${particles} | ` +
       `villagers ${seen.near.length}/${seen.all.length} near | camera ${info.x.toFixed(1)},${info.y.toFixed(1)},${info.z.toFixed(1)}`,
   );
+  console.log(`[village] flame probe 3 blocks ${JSON.stringify(await page.evaluate(() => window.__vfFlame))}`);
   await grab('village-fire');
+
+  // A close frame at 1.5 blocks: if the plume is drawn at all, it shows here.
+  const closeFeet = {
+    x: sight.eye.x + (fire.x + 0.5 - sight.eye.x) * 0.5,
+    y: fireBase,
+    z: sight.eye.z + (fire.z + 0.5 - sight.eye.z) * 0.5,
+  };
+  const closeEye = { x: closeFeet.x, y: closeFeet.y + 1.62, z: closeFeet.z };
+  await stand(closeFeet, lookAt(closeEye, { x: fire.x + 0.5, y: fire.y + 1.2, z: fire.z + 0.5 }));
+  await sleep(800);
+  console.log(`[village] flame probe 1.5 blocks ${JSON.stringify(await page.evaluate(() => window.__vfFlame))}`);
+  await grab('village-fire-close');
 }
 
 /** The board frame: aim at the label's own anchor and keep the text centred. */
