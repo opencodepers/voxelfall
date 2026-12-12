@@ -1,0 +1,10 @@
+[page:log] [boot] start seed 36657 save false reuse true +0 ms
+[page:log] [boot] ring single-flight: a second request joined the running ring (stage building, 0 done, abandoned 1)
+[page:log] [boot] ring per column | generate 62 ms | mesh 37 ms | upload 0.0 ms | dispatch wait 0.45 ms | wait 0 ms | columns 69 | queue 0 | workers 3 | busy 74% | total 3098 ms
+[page:log] [boot] ring ticks | visible hidden false | frame mean 29 ms | worst 607 ms | main thread away 0 ms
+[page:log] [boot] columns ready (0 of 0) +2719 ms
+[page:log] [boot] player placed +3177 ms
+[village-dusk] fire -3,32,-61 | stand r 3 after 0 tries
+[village-dusk] campfire -3,32,-61 | close fire camera | camera 0.5,31.0,-60.5 | time 18
+[village-dusk] js 560.2 ms/frame | gap 844 ms (p95 1817) | draw calls 96 | triangles 116717.66666666667 | aim off centre 21.0 deg | /workspace/chats/ef29a4c2f9b574533266694c/docs/frames/village-dusk.png
+[village-dusk] software renderer: js time and gap compare before and after only, never speed on a GPU

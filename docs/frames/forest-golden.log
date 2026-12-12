@@ -1,0 +1,10 @@
+[page:log] [boot] start seed 36657 save false reuse true +0 ms
+[page:log] [boot] ring single-flight: a second request joined the running ring (stage building, 0 done, abandoned 1)
+[page:log] [boot] ring per column | generate 55 ms | mesh 39 ms | upload 0.0 ms | dispatch wait 0.68 ms | wait 0 ms | columns 69 | queue 0 | workers 3 | busy 71% | total 3029 ms
+[page:log] [boot] ring ticks | visible hidden false | frame mean 41 ms | worst 470 ms | main thread away 0 ms
+[page:log] [boot] columns ready (0 of 0) +2730 ms
+[page:log] [boot] player placed +3197 ms
+[forest-golden] tried 2 cells, 1 rejected: -62,25,-26: eye blocked
+[forest-golden] timber -65,29,-26 | 34 logs near -64,-36 | camera -61.5,26.0,-25.5 | time 16.5
+[forest-golden] js 715.6 ms/frame | gap 872 ms (p95 2133) | draw calls 40 | triangles 153927 | aim off centre 7.1 deg | /workspace/chats/ef29a4c2f9b574533266694c/docs/frames/forest-golden.png
+[forest-golden] software renderer: js time and gap compare before and after only, never speed on a GPU
