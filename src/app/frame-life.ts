@@ -1,7 +1,6 @@
 /**
- * One update call for all life: the mobs, the farm animals, the particle pool,
- * the weather, the campfire, the villagers, the birds and the player feel. The
- * frame loop calls this once.
+ * One update call for all life: the original mobs, the farm animals, the
+ * particle pool and the player feel. The frame loop calls this once.
  */
 
 import { audio } from '../audio/audio';
@@ -34,18 +33,19 @@ let villageSite: { x: number; y: number; z: number } | null = null;
 let lifeFrames = 0;
 /** The reader and position of the last life frame, for the build probe. */
 let lastLife: { get: BlockAt; x: number; y: number; z: number } | null = null;
+/** The ember block the last life frame found, so the renderer can draw flames. */
+let lastFire: ParticleSpot | null = null;
+
+/** The campfire the last frame found, or null before the first frame. */
+export function fireSpot(): ParticleSpot | null {
+  return lastFire;
+}
 
 /**
  * The village build the frame runs: the same ember search and the same villager
  * and bird placement, so a test can ask for it instead of waiting for it.
  */
-export function villageBuild(
-  get: BlockAt,
-  x: number,
-  y: number,
-  z: number,
-  radius = 12,
-): ParticleSpot | null {
+export function villageBuild(get: BlockAt, x: number, y: number, z: number, radius = 12): ParticleSpot | null {
   const fire = findFire(get, Math.floor(x), Math.floor(y), Math.floor(z), radius);
   if (!fire) return null;
   const site = { x: fire.x - FIRE_OFFSET.x, z: fire.z - FIRE_OFFSET.z };
@@ -92,6 +92,7 @@ export function updateLife(
   // The campfire keeps its own scan; fall back to the same village build, so the
   // village life never depends on the order the emitters run in.
   const fire = campfire.spot ?? villageBuild(blockAt, x, y, z);
+  lastFire = fire;
   villagers.update(dt, timeOfDay, blockAt);
   if (villageSite) birds.update(dt, timeOfDay, villageSite, villageSite.y);
   villagers.publish();
