@@ -154,7 +154,7 @@ export interface AppView {
   spawnPoint: SpawnPoint;
   player: Player | null;
   manager: ChunkManager | null;
-  openChest?(x: number, y: number, z: number): void;
+  openChest?(block: { x: number; y: number; z: number }): void;
   chestOpenKey?(): string;
   saveSoon?(): void;
   renderer: VoxelRenderer;

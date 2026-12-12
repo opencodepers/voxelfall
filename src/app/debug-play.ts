@@ -188,7 +188,8 @@ export function createPlayProbes(view: AppView): PlayProbes {
     },
     openChest: (x, y, z) => {
       const open = view.openChest;
-      if (open) open.call(view, x, y, z);
+      if (!open) return false;
+      open.call(view, { x, y, z });
       return true;
     },
     chestAt: (x, y, z) =>
