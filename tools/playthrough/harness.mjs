@@ -72,7 +72,11 @@ export async function openGame(browser, port, query = 'quality=potato') {
   const page = await browser.newPage();
   page.on('pageerror', (error) => console.log(`[page:error] ${error.message}`));
   page.on('console', (message) => {
-    if (message.type() === 'error') console.log(`[page:console] ${message.text()}`);
+    const text = message.text();
+    // Boot stages are console lines, not errors, so catch them by their tag.
+    if (message.type() === 'error' || text.startsWith('[boot]')) {
+      console.log(`[page:${message.type()}] ${text}`);
+    }
   });
   await page.goto(`http://127.0.0.1:${port}/?debug=1&${query}`, {
     waitUntil: 'load',
