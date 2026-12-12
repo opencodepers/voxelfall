@@ -12,7 +12,7 @@ import { fbm2, value3 } from './terrain-noise';
 import { findSpawn } from './terrain-spawn';
 
 /** Band half-width: 0.075 gives two to four blocks across, depending on slope. */
-const TUNNEL = 0.075;
+const TUNNEL = 0.095;
 /** At most this many mouths a world. */
 const MOUTH_MAX = 60;
 /** Mouths are at least this many blocks apart. */
@@ -75,6 +75,10 @@ export function caveGateAllows(seed: number, x: number, y: number, z: number): b
   const gate = gateFor(seed);
   const dx = x - gate.x;
   const dz = z - gate.z;
+  // The whole village box stays solid, at every depth: no cave may open under
+  // the plaza, the houses or the roads. A box, not a circle, so the corners are
+  // covered too.
+  if (Math.abs(dx) <= 30 && Math.abs(dz) <= 30) return false;
   if (dx * dx + dz * dz < 60 * 60 && y > gate.floor - 4) return false;
   return !nearWater(seed, x, z);
 }
@@ -89,7 +93,7 @@ export function isCave(seed: number, x: number, y: number, z: number): boolean {
   if (tunnel) return true;
 
   // Rooms: wide blobs low down, where tunnels meet and the floor can be walked.
-  if (y < 26 && y > 8) return value3(x * 0.028, y * 0.05, z * 0.028, seed + 221) > 0.78;
+  if (y < 26 && y > 8) return value3(x * 0.028, y * 0.05, z * 0.028, seed + 221) > 0.72;
   return false;
 }
 

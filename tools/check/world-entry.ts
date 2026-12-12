@@ -4,6 +4,7 @@
  */
 
 export { generateChunk, findSpawn, sampleTerrain } from '../../src/world/worldgen';
+export { caveGateAllows, isCave } from '../../src/world/terrain-caves';
 export { CLIFF_MOUNTAIN } from '../../src/world/terrain-height';
 export { chunkStages, slowColumns, setBenchChunks } from '../../src/world/worldgen';
 export type { Biome, TerrainSample, SpawnPoint } from '../../src/world/worldgen';

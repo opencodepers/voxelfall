@@ -14,3 +14,4 @@ export { biomeAt, heightAt, sampleTerrain } from './terrain-height';
 export { generateChunk } from './terrain-column';
 export { chunkStages, slowColumns, setBenchChunks } from './chunk-bench';
 export { findSpawn } from './terrain-spawn';
+export { caveGateAllows, isCave } from './terrain-caves';

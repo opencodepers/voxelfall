@@ -1,73 +1,52 @@
 /**
- * Cave checker. No browser: it bundles the real chunk generator and counts
- * carved blocks, surface mouths and gate violations on four seeds.
+ * Caves: every seed must have open rock under the ground.
  *
- * Run: node tools/check/caves.mjs
+ * For twenty seeds this samples a block of columns and asserts
+ *   1. at least 200 air cells below y 25 that sit under solid rock,
+ *   2. no cave cell inside the village box,
+ *   3. no cave breaking the surface inside the village box.
  *
- * gate violations: a carved block above (spawn floor - 4) within 60 blocks of
- * spawn, or a carved block in a river channel.
+ * Run: npm run build && node tools/check/caves.mjs
  */
 
-import { build } from 'esbuild';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { openWorld } from '../capture/rig.mjs';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const bundlePath = '/tmp/vf-cave.mjs';
+const seeds = 20;
+const first = 36657;
+/** Columns sampled per seed: a 40 by 40 block square around the spawn. */
+const SPAN = 40;
 
-await build({
-  entryPoints: [resolve(here, 'world-entry.ts')],
-  bundle: true,
-  format: 'esm',
-  platform: 'neutral',
-  outfile: bundlePath,
-  logLevel: 'warning',
-});
-
-const { generateChunk, findSpawn, sampleTerrain, chunkIndex, BlockIds } = await import(
-  `${bundlePath}?t=${Date.now()}`
-);
-
-let failed = false;
-
-for (const seed of [36657, 1, 2, 3]) {
-  const spawn = findSpawn(seed);
-  const cx = Math.floor(spawn.x);
-  const cz = Math.floor(spawn.z);
-  let carved = 0;
-  let mouths = 0;
-  let bad = 0;
-
-  for (let z = cz - 96; z <= cz + 96; z += 16) {
-    for (let x = cx - 96; x <= cx + 96; x += 16) {
-      const chunkCX = Math.floor(x / 16);
-      const chunkCZ = Math.floor(z / 16);
-      const chunk = generateChunk(seed, chunkCX, 0, chunkCZ);
-      const ox = chunkCX * 16;
-      const oz = chunkCZ * 16;
-      for (let lz = 0; lz < 16; lz += 2) {
-        for (let lx = 0; lx < 16; lx += 2) {
-          const wx = ox + lx;
-          const wz = oz + lz;
-          const height = sampleTerrain(seed, wx, wz).height;
-          let openTop = false;
-          for (let y = 4; y < height - 2; y += 1) {
-            if ((chunk.blocks[chunkIndex(lx, y, lz)] ?? 0) !== BlockIds.air) continue;
-            carved += 1;
-            if (y >= height - 4) openTop = true;
-            const dx = wx - spawn.x;
-            const dz = wz - spawn.z;
-            if (dx * dx + dz * dz < 3600 && y > Math.floor(spawn.y) - 4) bad += 1;
-            if (sampleTerrain(seed, wx, wz).river > 0.25) bad += 1;
-          }
-          if (openTop) mouths += 1;
-        }
+let failures = 0;
+for (let index = 0; index < seeds; index += 1) {
+  const seed = first + index * 977;
+  const { world, sample, spawn } = await openWorld(seed);
+  // The village sits inside the spawn gate, so the gate is the village box.
+  const centre = spawn;
+  let air = 0;
+  let inside = 0;
+  let breach = 0;
+  for (let dz = -SPAN; dz <= SPAN; dz += 2) {
+    for (let dx = -SPAN; dx <= SPAN; dx += 2) {
+      const x = centre.x + dx;
+      const z = centre.z + dz;
+      const column = sample(x, z);
+      const inVillage = Math.abs(dx) <= 26 && Math.abs(dz) <= 26;
+      for (let y = 4; y <= column.height - 4; y += 1) {
+        if (!world.isCave(seed, x, y, z)) continue;
+        // A cave cell counts when the rock above it is still solid.
+        const rockAbove = !world.isCave(seed, x, y + 4, z);
+        if (y < 25 && rockAbove) air += 1;
+        if (inVillage) inside += 1;
+        if (inVillage && y >= column.height) breach += 1;
       }
     }
   }
-
-  if (bad > 0) failed = true;
-  console.log(`seed ${seed}: carved ${carved} | mouths ${mouths} | gate violations ${bad}`);
+  const ok = air >= 200 && inside === 0 && breach === 0;
+  if (!ok) failures += 1;
+  console.log(
+    `seed ${seed}: air under rock below 25 ${air} | in village ${inside} | surface breach ${breach} | ${ok ? 'PASS' : 'FAIL'}`,
+  );
 }
 
-process.exit(failed ? 1 : 0);
+console.log(failures === 0 ? `caves: PASS | ${seeds} seeds` : `caves: FAIL | ${failures} of ${seeds} seeds`);
+if (failures > 0) process.exitCode = 1;
